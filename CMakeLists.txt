@@ -75,3 +75,13 @@ include(GoogleTest)
 gtest_discover_tests(hashcracker_tests
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
 )
+foreach(type IN ITEMS sha3-256 sha3-512)
+    foreach(mode IN ITEMS dictionary bruteforce rules)
+        add_test(NAME cli_${type}_${mode}
+            COMMAND ${CMAKE_COMMAND}
+                -DBINARY=$<TARGET_FILE:hashcracker>
+                -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+                -DTYPE=${type} -DMODE=${mode}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_sha3_cli.cmake)
+    endforeach()
+endforeach()

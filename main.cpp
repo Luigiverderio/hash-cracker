@@ -5,15 +5,15 @@ main.cpp
 CLI entry point with hash type dispatch and attack mode selection
 
 Parses command-line arguments via boost::program_options for hash target,
-algorithm (md5/sha1/sha256/sha512/auto), attack mode (dictionary, brute-
+algorithm (md5/sha1/sha256/sha512/sha3-256/sha3-512/auto), attack mode (dictionary, brute-
 force, or rule-based), charset selection, salt, thread count, and JSON
 output. build_charset assembles a character set from comma-separated
 tokens (lower, upper, digits, special). dispatch_hasher selects the
 concrete EVPHasher instantiation at runtime via a switch on HashType,
 then dispatch_attack picks the attack strategy (BruteForceAttack,
 RuleAttack, or DictionaryAttack) based on config flags. When auto-
-detection is requested, HashDetector identifies the algorithm from hex
-digest length.
+detection is requested, HashDetector selects a default hypothesis from hex
+digest length; SHA2/SHA3 ambiguity is reported to the user.
 
 Key exports:
   main - Entry point, returns 0 on crack success, 1 on failure or exhaustion
@@ -40,6 +40,7 @@ Connects to:
 #include "src/hash/SHA1Hasher.hpp"
 #include "src/hash/SHA256Hasher.hpp"
 #include "src/hash/SHA512Hasher.hpp"
+#include "src/hash/SHA3Hasher.hpp"
 #include <boost/program_options.hpp>
 #include <expected>
 #include <iostream>
@@ -96,6 +97,10 @@ static auto dispatch_hasher(HashType type, const CrackConfig &cfg)
             return dispatch_attack<SHA256Hasher>(cfg);
         case HashType::SHA512:
             return dispatch_attack<SHA512Hasher>(cfg);
+        case HashType::SHA3_256:
+            return dispatch_attack<SHA3_256Hasher>(cfg);
+        case HashType::SHA3_512:
+            return dispatch_attack<SHA3_512Hasher>(cfg);
     }
     return std::unexpected(CrackError::UnsupportedAlgorithm);
 }
@@ -155,7 +160,7 @@ int main(int argc, char *argv[]) {
     desc.add_options()("help,h", "Show help message")("hash", po::value<std::string>(),
                                                       "Target hash to crack")(
         "type", po::value<std::string>()->default_value("auto"),
-        "Hash type: md5, sha1, sha256, sha512, auto")("wordlist,w", po::value<std::string>(),
+        "Hash type: md5, sha1, sha256, sha512, sha3-256, sha3-512, auto")("wordlist,w", po::value<std::string>(),
                                                       "Path to wordlist file")(
         "bruteforce,b", "Use brute-force attack mode")(
         "charset", po::value<std::string>()->default_value("lower,digits"),
@@ -220,6 +225,12 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         hash_type = *detected;
+        if (hash_type == HashType::SHA256 || hash_type == HashType::SHA512) {
+            std::println(stderr,
+                         "Warning: digest length is ambiguous between SHA2 and SHA3; "
+                         "using {} by default. Select --type explicitly to choose the algorithm.",
+                         hash_type == HashType::SHA256 ? "SHA256" : "SHA512");
+        }
     } else if (cfg.hash_type == "md5") {
         hash_type = HashType::MD5;
     } else if (cfg.hash_type == "sha1") {
@@ -228,6 +239,10 @@ int main(int argc, char *argv[]) {
         hash_type = HashType::SHA256;
     } else if (cfg.hash_type == "sha512") {
         hash_type = HashType::SHA512;
+    } else if (cfg.hash_type == "sha3-256") {
+        hash_type = HashType::SHA3_256;
+    } else if (cfg.hash_type == "sha3-512") {
+        hash_type = HashType::SHA3_512;
     } else {
         std::println(stderr, "Error: Unknown hash type '{}'", cfg.hash_type);
         return 1;
