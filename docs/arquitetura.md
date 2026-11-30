@@ -1,19 +1,17 @@
-# Arquitetura do hash-cracker
+# Arquitetura
 
-## Por que hash não "desencripta"
-
-Um hash é uma função de **mão única**: a mesma entrada sempre gera a mesma saída, mas não dá para voltar da saída para a entrada. Por isso a única forma de "quebrar" é **adivinhar**: testar palavras, gerar o hash de cada uma e ver qual bate com o alvo. É o que esta ferramenta faz (ataque de dicionário).
+Este documento descreve a organização interna do hash-cracker: a responsabilidade de cada módulo, o fluxo de dados entre eles e as referências usadas na etapa de identificação.
 
 ## Módulos e responsabilidades
 
-| Arquivo | Responsabilidade | Depende de |
+| Módulo | Responsabilidade | Dependências |
 |---|---|---|
-| `main.py` | Lê os argumentos da linha de comando e orquestra os outros módulos | `identifier`, `cracker` |
-| `identifier.py` | Olha o texto do hash e diz quais algoritmos podem tê-lo gerado | — |
-| `hashing.py` | Gera o hash de uma palavra com um algoritmo específico | `hashlib` (padrão) |
+| `main.py` | Interpreta os argumentos da linha de comando e orquestra os demais módulos | `identifier`, `cracker` |
+| `identifier.py` | Identifica o tipo do hash a partir do seu texto | — |
+| `hashing.py` | Gera o hash de uma palavra com um algoritmo específico | `hashlib` (biblioteca padrão) |
 | `cracker.py` | Percorre a wordlist, gera e compara os hashes | `hashing` |
 
-Cada módulo faz uma coisa só. Isso deixa fácil testar cada parte isolada e trocar a implementação de uma sem mexer nas outras.
+Cada módulo possui uma única responsabilidade, o que facilita o teste isolado de cada etapa e a substituição de uma implementação sem impacto nas demais.
 
 ## Fluxo de dados
 
@@ -22,8 +20,8 @@ usuário
   │  python main.py --hash <H> --wordlist <W>
   ▼
 main.py
-  │  (se não informou o tipo)
-  ├──────────────▶ identifier.identify(<H>)  ──▶  ["md5", ...]
+  │  (quando o tipo não é informado)
+  ├──────────────▶ identifier.identify(<H>)  ──▶  tipo do hash
   │
   ▼
 cracker.crack(<H>, <W>, tipo)
@@ -34,31 +32,15 @@ cracker.crack(<H>, <W>, tipo)
 palavra encontrada  (ou None)
   │
   ▼
-main.py imprime o resultado
+main.py apresenta o resultado
 ```
 
-## Como identificar o tipo (pistas)
+## Referência para identificação
 
-| Tipo | Tamanho (hex) | Pista extra |
+| Tipo | Comprimento (hex) | Formato |
 |---|---|---|
-| MD5 | 32 | só hexadecimal |
-| SHA-1 | 40 | só hexadecimal |
-| SHA-256 | 64 | só hexadecimal |
-| SHA-512 | 128 | só hexadecimal |
-| NTLM | 32 | mesmo tamanho do MD5 (ambíguo) |
-| bcrypt | — | começa com `$2a$` / `$2b$` |
-
-Como MD5 e NTLM têm o mesmo tamanho, `identify()` devolve uma **lista** de candidatos, não um só. Quem decide o que testar é o `main.py`.
-
-## Decisões de projeto
-
-- **Python + `hashlib`**: biblioteca padrão, sem dependência externa para o básico.
-- **Wordlist lida por streaming** (uma linha por vez): não carrega o arquivo inteiro na memória, o que importa com listas grandes (ex.: rockyou).
-- **Um módulo por etapa**: identificar / gerar / comparar são coisas separadas e testáveis.
-
-## Ideias de evolução (depois do básico)
-
-- Suporte a **salt** (hash do tipo `hash:salt`).
-- **Brute force** além do dicionário (gerar combinações).
-- Barra de progresso e velocidade (hashes/s).
-- Detecção automática escolhendo o melhor candidato sozinha.
+| MD5 | 32 | apenas hexadecimal |
+| SHA-1 | 40 | apenas hexadecimal |
+| SHA-256 | 64 | apenas hexadecimal |
+| SHA-512 | 128 | apenas hexadecimal |
+| bcrypt | — | prefixo `$2a$` / `$2b$` |

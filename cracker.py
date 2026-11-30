@@ -19,11 +19,10 @@ def crack(target_hash, wordlist_path, algorithm):
     Devolve a palavra encontrada (str) ou None se não achar.
 
     TODO:
-      1. Abrir o arquivo da wordlist e ler linha por linha
-         (usar um gerador para não carregar tudo na memória).
+      1. Abrir o arquivo da wordlist e ler palavra por palavra.
       2. Para cada palavra: gerar o hash com hash_word(palavra, algorithm).
-      3. Comparar com target_hash (atenção a maiúsculas/minúsculas).
-      4. Se bater, retornar a palavra na hora. Se acabar, retornar None.
+      3. Comparar com target_hash.
+      4. Se bater, retornar a palavra. Se acabar a lista, retornar None.
     """
     raise NotImplementedError("Implementar o motor do ataque de dicionário")
 
