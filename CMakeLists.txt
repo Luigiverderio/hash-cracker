@@ -28,6 +28,7 @@ find_package(Boost REQUIRED COMPONENTS program_options)
 set(HASHCRACKER_SOURCES
     src/hash/HashDetector.cpp
     src/io/MappedFile.cpp
+    src/io/HashFileLoader.cpp
     src/attack/DictionaryAttack.cpp
     src/attack/BruteForceAttack.cpp
     src/attack/RuleAttack.cpp
@@ -65,6 +66,7 @@ set(HASHCRACKER_TESTS
     tests/test_bruteforce_attack.cpp
     tests/test_rules.cpp
     tests/test_engine.cpp
+    tests/test_batch.cpp
 )
 
 add_executable(hashcracker_tests ${HASHCRACKER_TESTS})

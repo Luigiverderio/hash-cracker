@@ -24,12 +24,57 @@ Connects to:
 #include <algorithm>
 #include <cctype>
 
-std::expected<HashType, CrackError> HashDetector::detect(std::string_view hash) {
+bool HashDetector::is_valid_hex(std::string_view hash) {
+    if (hash.empty()) {
+        return false;
+    }
+
     auto is_hex = [](char c) {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     };
 
-    if (!std::ranges::all_of(hash, is_hex)) {
+    return std::ranges::all_of(hash, is_hex);
+}
+
+std::string HashDetector::normalize_hex(std::string_view hash) {
+    std::string normalized;
+    normalized.reserve(hash.size());
+    for (char c : hash) {
+        normalized.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+    return normalized;
+}
+
+std::size_t HashDetector::digest_length(HashType type) {
+    switch (type) {
+        case HashType::MD5:
+            return config::MD5_HEX_LENGTH;
+        case HashType::SHA1:
+            return config::SHA1_HEX_LENGTH;
+        case HashType::SHA256:
+            return config::SHA256_HEX_LENGTH;
+        case HashType::SHA512:
+            return config::SHA512_HEX_LENGTH;
+    }
+    return 0;
+}
+
+std::string_view HashDetector::type_name(HashType type) {
+    switch (type) {
+        case HashType::MD5:
+            return "MD5";
+        case HashType::SHA1:
+            return "SHA1";
+        case HashType::SHA256:
+            return "SHA256";
+        case HashType::SHA512:
+            return "SHA512";
+    }
+    return "UNKNOWN";
+}
+
+std::expected<HashType, CrackError> HashDetector::detect(std::string_view hash) {
+    if (!is_valid_hex(hash)) {
         return std::unexpected(CrackError::InvalidHash);
     }
 
