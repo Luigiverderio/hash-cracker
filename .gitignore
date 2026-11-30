@@ -1,16 +1,18 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-env/
+# ©AngelaMos | 2026
+# .gitignore
 
-# Wordlists grandes (não versionar; baixe localmente)
-wordlists/*.txt
-!wordlists/exemplo.txt
-
-# IDE / SO
+build/
+*.o
+*.a
+*.so
+*.out
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+.cache/
 .vscode/
 .idea/
+*.swp
+*.swo
 .DS_Store
-Thumbs.db
