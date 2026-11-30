@@ -1,0 +1,4 @@
+# O básico (md5/sha/...) usa só a biblioteca padrão do Python (hashlib), sem dependências.
+# Dependências extras entram aqui quando precisar. Exemplos:
+# pytest        # para rodar os testes
+# bcrypt        # se for dar suporte a hashes bcrypt
