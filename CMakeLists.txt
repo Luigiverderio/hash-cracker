@@ -119,3 +119,12 @@ foreach(type IN ITEMS sha3-256 sha3-512)
             -DCASE=json_controls -DTYPE=${type}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_batch_cli.cmake)
 endforeach()
+
+# Optional Python/POSIX integration check uses a real PTY to verify terminal colors.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND AND UNIX)
+    add_test(NAME cli_hash_detection
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_detection_cli.py
+            --binary $<TARGET_FILE:hashcracker> --source-dir ${CMAKE_CURRENT_SOURCE_DIR})
+    set_tests_properties(cli_hash_detection PROPERTIES TIMEOUT 60)
+endif()

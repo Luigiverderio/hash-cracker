@@ -32,8 +32,10 @@ Connects to:
 
 #pragma once
 
+#include "src/hash/HashDetector.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -134,6 +136,8 @@ struct CrackConfig {
     std::vector<InvalidHashLine> invalid_hash_lines;
     std::size_t duplicate_hash_count = 0;
     std::string hash_type = "auto";
+    // Present only when the CLI inferred the algorithm; explicit choices have no hypotheses.
+    std::optional<HashDetection> hash_detection;
     std::string wordlist_path;
     std::string charset;
     std::string salt;

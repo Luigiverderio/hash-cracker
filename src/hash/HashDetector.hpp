@@ -17,11 +17,23 @@ Connects to:
 #include <expected>
 #include <string>
 #include <string_view>
+#include <vector>
 
 enum class HashType { MD5, SHA1, SHA256, SHA512, SHA3_256, SHA3_512 };
 
+// Confidence describes only the supported algorithms matching the digest format;
+// even a single candidate is a hypothesis, not proof of the original algorithm.
+enum class DetectionConfidence { SingleCandidate, Ambiguous };
+
+struct HashDetection {
+    std::vector<HashType> candidates;
+    DetectionConfidence confidence;
+};
+
 class HashDetector {
   public:
+    static std::expected<HashDetection, CrackError> detect_candidates(std::string_view hash);
+    // Compatibility default: the first hypothesis (SHA2 before SHA3).
     static std::expected<HashType, CrackError> detect(std::string_view hash);
     static std::size_t digest_length(HashType type);
     static std::string_view type_name(HashType type);

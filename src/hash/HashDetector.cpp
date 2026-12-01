@@ -5,9 +5,10 @@ HashDetector.cpp
 Hash algorithm detection via hex character validation and length matching
 
 Validates that every character in the input is hexadecimal, then switches
-on the string length to identify the algorithm: 32 chars for MD5, 40 for
-SHA-1, 64 for SHA-256, 128 for SHA-512. Returns CrackError::InvalidHash
-for non-hex input or unrecognized lengths.
+on the string length to list supported hypotheses: MD5 (32), SHA1 (40),
+SHA256/SHA3-256 (64), SHA512/SHA3-512 (128). The latter two lengths
+are ambiguous. detect() keeps the SHA2 compatibility default. Invalid
+hexadecimal input and unsupported lengths return CrackError::InvalidHash.
 
 Key exports:
   HashDetector::detect - Returns HashType or CrackError based on hex length
@@ -79,21 +80,31 @@ std::string_view HashDetector::type_name(HashType type) {
     return "UNKNOWN";
 }
 
-std::expected<HashType, CrackError> HashDetector::detect(std::string_view hash) {
+std::expected<HashDetection, CrackError> HashDetector::detect_candidates(std::string_view hash) {
     if (!is_valid_hex(hash)) {
         return std::unexpected(CrackError::InvalidHash);
     }
 
     switch (hash.size()) {
         case config::MD5_HEX_LENGTH:
-            return HashType::MD5;
+            return HashDetection{{HashType::MD5}, DetectionConfidence::SingleCandidate};
         case config::SHA1_HEX_LENGTH:
-            return HashType::SHA1;
+            return HashDetection{{HashType::SHA1}, DetectionConfidence::SingleCandidate};
         case config::SHA256_HEX_LENGTH:
-            return HashType::SHA256;
+            return HashDetection{{HashType::SHA256, HashType::SHA3_256},
+                                 DetectionConfidence::Ambiguous};
         case config::SHA512_HEX_LENGTH:
-            return HashType::SHA512;
+            return HashDetection{{HashType::SHA512, HashType::SHA3_512},
+                                 DetectionConfidence::Ambiguous};
         default:
             return std::unexpected(CrackError::InvalidHash);
     }
+}
+
+std::expected<HashType, CrackError> HashDetector::detect(std::string_view hash) {
+    auto detection = detect_candidates(hash);
+    if (!detection) {
+        return std::unexpected(detection.error());
+    }
+    return detection->candidates.front();
 }

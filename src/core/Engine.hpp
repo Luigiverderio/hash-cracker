@@ -130,7 +130,7 @@ auto Engine::crack(const CrackConfig &cfg) -> std::expected<CrackResult, CrackEr
     std::size_t total_estimate = estimate.value_or(0);
 
     Progress progress(H::name(), attack_name, thread_count, total_estimate, pool.state().found,
-                      pool.state().tested_count);
+                      pool.state().tested_count, nullptr, 0, cfg.hash_detection);
 
     if (Progress::is_tty()) {
         progress.print_banner();
@@ -282,7 +282,8 @@ auto Engine::crack_batch(const CrackConfig &cfg) -> std::expected<BatchCrackResu
 
     auto mode_label = std::format("{} (Batch: {})", resolve_attack_name(cfg), total_targets);
     Progress progress(H::name(), mode_label, thread_count, *total_estimate, pool.state().found,
-                      pool.state().tested_count, &cracked_count, total_targets);
+                      pool.state().tested_count, &cracked_count, total_targets,
+                      cfg.hash_detection);
 
     if (Progress::is_tty()) {
         progress.print_banner();

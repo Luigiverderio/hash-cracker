@@ -374,9 +374,16 @@ int main(int argc, char *argv[]) {
             return 1;
         }
 
-        if (cfg.hash_type == "auto" &&
-            (*loaded->detected_type == HashType::SHA256 ||
-             *loaded->detected_type == HashType::SHA512)) {
+        if (cfg.hash_type == "auto") {
+            auto detection = HashDetector::detect_candidates(loaded->ordered_hashes.front());
+            if (!detection) {
+                std::println(stderr, "Error: {}", crack_error_message(detection.error()));
+                return 1;
+            }
+            cfg.hash_detection = *detection;
+        }
+        if (!Progress::is_tty() && cfg.hash_detection &&
+            cfg.hash_detection->confidence == DetectionConfidence::Ambiguous) {
             std::println(stderr,
                          "Warning: digest length is ambiguous between SHA2 and SHA3; "
                          "using {} by default. Select --type explicitly to choose the algorithm.",
@@ -403,13 +410,14 @@ int main(int argc, char *argv[]) {
 
     HashType hash_type;
     if (cfg.hash_type == "auto") {
-        auto detected = HashDetector::detect(cfg.target_hash);
+        auto detected = HashDetector::detect_candidates(cfg.target_hash);
         if (!detected.has_value()) {
             std::println(stderr, "Error: {}", crack_error_message(detected.error()));
             return 1;
         }
-        hash_type = *detected;
-        if (hash_type == HashType::SHA256 || hash_type == HashType::SHA512) {
+        cfg.hash_detection = *detected;
+        hash_type = detected->candidates.front();
+        if (!Progress::is_tty() && detected->confidence == DetectionConfidence::Ambiguous) {
             std::println(stderr,
                          "Warning: digest length is ambiguous between SHA2 and SHA3; "
                          "using {} by default. Select --type explicitly to choose the algorithm.",
