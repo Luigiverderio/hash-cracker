@@ -98,6 +98,61 @@ ocorre um erro. Com `--output`, falhas ao abrir, escrever ou fechar o relatório
 são informadas em stderr e resultam em código `1`, mesmo que haja alvos
 encontrados. A pasta de destino precisa existir.
 
+
+### Arquivo de regras personalizado — Desafio 4
+
+`--rules-file arquivo.rules` ativa o ataque de dicionário com regras do arquivo,
+sem precisar de `--rules`. O arquivo é validado antes da busca e compartilhado
+entre as threads. Funciona com `--hash`, `--hash-file`, salt e relatório JSON.
+Sem `--rules-file`, `--rules` e `--chain-rules` mantêm o comportamento da base.
+`--rules-file` não aceita `--bruteforce` nem `--chain-rules`: a composição é
+escrita explicitamente em cada linha.
+
+| Operação | Efeito | Exemplo sobre `sec` |
+| --- | --- | --- |
+| `:` | Identidade | `sec` |
+| `c` | Coloca somente o primeiro caractere em maiúscula | `Sec` |
+| `u` | Tudo em maiúsculas | `SEC` |
+| `l` | Tudo em minúsculas | `sec` |
+| `r` | Inverte a palavra | `ces` |
+| `$X` | Acrescenta o caractere literal X | `$4` → `sec4` |
+| `^X` | Prefixa o caractere literal X | `^4` → `4sec` |
+| `sXY` | Substitui todas as ocorrências exatas de X por Y | `se3` → `s3c` |
+
+Cada linha produz **um candidato por palavra**, aplicando suas operações da
+esquerda para a direita: `c$4$2` transforma `sec` em `Sec42`. Cada nova linha
+recomeça da palavra original; não há composição entre linhas. O candidato
+original só é incluído se alguma regra o produzir, por exemplo `:`. Duplicatas
+são preservadas e contam como tentativas. N palavras e R regras produzem N × R
+candidatos se a busca esgotar o dicionário; encontrar os alvos encerra antes.
+
+Linhas vazias e comentários iniciados por `#` são ignorados. Espaços e tabs
+podem separar operações, e comentários ao final da linha são aceitos. Os
+argumentos de `$`, `^` e `s` devem ser caracteres ASCII imprimíveis sem espaço,
+adjacentes ao comando. Durante a leitura dos argumentos, `#` é literal: `$#`
+acrescenta `#`; `: # comentário` preserva a palavra. `$[0-9]` não é um intervalo;
+use uma linha por dígito. Arquivos LF e CRLF são aceitos, inclusive sem newline
+final. A conversão de caixa é ASCII, `c` preserva os demais caracteres e `s`
+diferencia maiúsculas de minúsculas. Esta sintaxe é um subconjunto próprio,
+sem compatibilidade completa com hashcat ou operações Unicode.
+
+Operações desconhecidas e argumentos ausentes rejeitam todo o arquivo com
+número de linha e coluna (ambos começam em 1). Arquivos vazios, sem regras ou
+inacessíveis também são rejeitados; erros de arquivo usam linha/coluna 0.
+
+```bash
+# A wordlist contém apenas sec; as regras contêm : e c$4$2.
+./build/debug/hashcracker \
+  --hash 5bdf0151e4392fac8e250fb7a117680f0d9668a65c73ac78afe0db524df69736 \
+  --type sha256 --wordlist tests/data/sec_wordlist.txt \
+  --rules-file tests/data/sec42.rules --threads 2
+# Recupera Sec42 em 2 candidatos.
+```
+
+Para validar: `cmake --preset debug && cmake --build build/debug -j 2` e
+`ctest --test-dir build/debug --output-on-failure`. Os testes cobrem operações,
+composição, parsing, erros, particionamento, progresso, batch, salt e a CLI.
+
 ## 🎬 Demo
 
 Execute a ferramenta com os hashes de demonstração e explique:
