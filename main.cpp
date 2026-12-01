@@ -42,6 +42,7 @@ Connects to:
 #include "src/hash/SHA512Hasher.hpp"
 #include "src/io/HashFileLoader.hpp"
 #include <boost/program_options.hpp>
+#include <cstdio>
 #include <expected>
 #include <iostream>
 #include <optional>
@@ -167,17 +168,25 @@ static std::string json_escape(std::string_view s) {
                 result += "\\t";
                 break;
             default:
-                result += c;
+                if (static_cast<unsigned char>(c) < 0x20) {
+                    constexpr std::string_view hex = "0123456789abcdef";
+                    const auto byte = static_cast<unsigned char>(c);
+                    result += "\\u00";
+                    result += hex[byte >> 4];
+                    result += hex[byte & 0x0F];
+                } else {
+                    result += c;
+                }
                 break;
         }
     }
     return result;
 }
 
-static void write_json_result(const std::string &path, const CrackResult &result) {
+static bool write_json_result(const std::string &path, const CrackResult &result) {
     auto *f = std::fopen(path.c_str(), "w");
     if (!f) {
-        return;
+        return false;
     }
 
     std::fprintf(f,
@@ -193,13 +202,15 @@ static void write_json_result(const std::string &path, const CrackResult &result
                  json_escape(result.algorithm).c_str(), result.elapsed_seconds,
                  result.candidates_tested, result.hashes_per_second);
 
-    std::fclose(f);
+    const bool write_ok = std::ferror(f) == 0;
+    const bool close_ok = std::fclose(f) == 0;
+    return write_ok && close_ok;
 }
 
-static void write_batch_json_result(const std::string &path, const BatchCrackResult &result) {
+static bool write_batch_json_result(const std::string &path, const BatchCrackResult &result) {
     auto *f = std::fopen(path.c_str(), "w");
     if (!f) {
-        return;
+        return false;
     }
 
     std::fprintf(f,
@@ -242,7 +253,9 @@ static void write_batch_json_result(const std::string &path, const BatchCrackRes
     }
 
     std::fprintf(f, "  ]\n}\n");
-    std::fclose(f);
+    const bool write_ok = std::ferror(f) == 0;
+    const bool close_ok = std::fclose(f) == 0;
+    return write_ok && close_ok;
 }
 
 int main(int argc, char *argv[]) {
@@ -356,8 +369,9 @@ int main(int argc, char *argv[]) {
             return 1;
         }
 
-        if (!cfg.output_path.empty()) {
-            write_batch_json_result(cfg.output_path, *result);
+        if (!cfg.output_path.empty() && !write_batch_json_result(cfg.output_path, *result)) {
+            std::println(stderr, "Error: Failed to write JSON report to '{}'", cfg.output_path);
+            return 1;
         }
 
         return result->cracked.empty() ? 1 : 0;
@@ -382,8 +396,10 @@ int main(int argc, char *argv[]) {
 
     auto result = dispatch_hasher(hash_type, cfg);
 
-    if (result.has_value() && !cfg.output_path.empty()) {
-        write_json_result(cfg.output_path, *result);
+    if (result.has_value() && !cfg.output_path.empty() &&
+        !write_json_result(cfg.output_path, *result)) {
+        std::println(stderr, "Error: Failed to write JSON report to '{}'", cfg.output_path);
+        return 1;
     }
 
     return result.has_value() ? 0 : 1;

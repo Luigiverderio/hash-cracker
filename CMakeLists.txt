@@ -77,3 +77,25 @@ include(GoogleTest)
 gtest_discover_tests(hashcracker_tests
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
 )
+
+foreach(case IN ITEMS json_controls output_open_error)
+    add_test(NAME batch_cli_${case}
+        COMMAND ${CMAKE_COMMAND}
+            -DHASHCRACKER=$<TARGET_FILE:hashcracker>
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/batch_cli_${case}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DCASE=${case}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_batch_cli.cmake
+    )
+endforeach()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME batch_cli_output_write_error
+        COMMAND ${CMAKE_COMMAND}
+            -DHASHCRACKER=$<TARGET_FILE:hashcracker>
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/batch_cli_output_write_error
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DCASE=output_write_error
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_batch_cli.cmake
+    )
+endif()
