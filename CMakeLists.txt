@@ -28,6 +28,7 @@ find_package(Boost REQUIRED COMPONENTS program_options)
 set(HASHCRACKER_SOURCES
     src/hash/HashDetector.cpp
     src/io/MappedFile.cpp
+    src/io/HashFileLoader.cpp
     src/attack/DictionaryAttack.cpp
     src/attack/BruteForceAttack.cpp
     src/attack/RuleAttack.cpp
@@ -65,6 +66,7 @@ set(HASHCRACKER_TESTS
     tests/test_bruteforce_attack.cpp
     tests/test_rules.cpp
     tests/test_engine.cpp
+    tests/test_batch.cpp
 )
 
 add_executable(hashcracker_tests ${HASHCRACKER_TESTS})
@@ -84,4 +86,36 @@ foreach(type IN ITEMS sha3-256 sha3-512)
                 -DTYPE=${type} -DMODE=${mode}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_sha3_cli.cmake)
     endforeach()
+endforeach()
+
+foreach(case IN ITEMS json_controls output_open_error)
+    add_test(NAME batch_cli_${case}
+        COMMAND ${CMAKE_COMMAND}
+            -DHASHCRACKER=$<TARGET_FILE:hashcracker>
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/batch_cli_${case}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DCASE=${case}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_batch_cli.cmake
+    )
+endforeach()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME batch_cli_output_write_error
+        COMMAND ${CMAKE_COMMAND}
+            -DHASHCRACKER=$<TARGET_FILE:hashcracker>
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/batch_cli_output_write_error
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DCASE=output_write_error
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_batch_cli.cmake
+    )
+endif()
+
+foreach(type IN ITEMS sha3-256 sha3-512)
+    add_test(NAME batch_cli_${type}_json_controls
+        COMMAND ${CMAKE_COMMAND}
+            -DHASHCRACKER=$<TARGET_FILE:hashcracker>
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/batch_cli_${type}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DCASE=json_controls -DTYPE=${type}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_batch_cli.cmake)
 endforeach()

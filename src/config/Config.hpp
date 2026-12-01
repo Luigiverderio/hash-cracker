@@ -36,6 +36,7 @@ Connects to:
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace config {
 
@@ -103,8 +104,35 @@ constexpr std::string_view DIVIDER_CHAR = "\u2501";
 
 } // namespace config
 
+struct InvalidHashLine {
+    std::size_t line_number = 0;
+    std::string content;
+    std::string reason;
+};
+
+struct BatchCrackEntry {
+    std::string hash;
+    std::string plaintext;
+};
+
+struct BatchCrackResult {
+    std::vector<BatchCrackEntry> cracked;
+    std::vector<std::string> uncracked;
+    std::vector<InvalidHashLine> invalid_lines;
+    std::string algorithm;
+    double elapsed_seconds = 0.0;
+    std::size_t candidates_tested = 0;
+    double hashes_per_second = 0.0;
+    std::size_t total_targets = 0;
+    std::size_t duplicate_targets = 0;
+};
+
 struct CrackConfig {
     std::string target_hash;
+    std::string hash_file_path;
+    std::vector<std::string> target_hashes;
+    std::vector<InvalidHashLine> invalid_hash_lines;
+    std::size_t duplicate_hash_count = 0;
     std::string hash_type = "auto";
     std::string wordlist_path;
     std::string charset;
