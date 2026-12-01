@@ -168,6 +168,10 @@ if(Python3_Interpreter_FOUND AND UNIX)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mask_terminal.py
             --binary $<TARGET_FILE:hashcracker>)
     set_tests_properties(mask_cli_terminal PROPERTIES TIMEOUT 40)
+    add_test(NAME cli_hash_detection
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_detection_cli.py
+            --binary $<TARGET_FILE:hashcracker> --source-dir ${CMAKE_CURRENT_SOURCE_DIR})
+    set_tests_properties(cli_hash_detection PROPERTIES TIMEOUT 60)
 endif()
 
 endif() # BUILD_TESTING

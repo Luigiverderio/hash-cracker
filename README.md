@@ -338,12 +338,63 @@ força bruta e regras. Os algoritmos usam a implementação EVP do OpenSSL.
 
 O tamanho do digest não distingue SHA256 de SHA3-256 (64 caracteres hex),
 nem SHA512 de SHA3-512 (128). Por compatibilidade, `--type auto` continua
-usando SHA256/SHA512 nesses tamanhos e emite um aviso de ambiguidade.
-Para SHA3, escolha o algoritmo explicitamente. O destaque colorido e a
-lista de hipóteses no banner pertencem ao Desafio 3.
+usando SHA256/SHA512 nesses tamanhos e informa a ambiguidade no banner
+(ou em um aviso sem cores no stderr quando a saída é redirecionada).
+Para SHA3, escolha o algoritmo explicitamente.
 
 Os testes cobrem os vetores SHA3 de entrada vazia e `abc`, além de `password`
 como regressão e de execuções da CLI nos três modos de ataque.
+
+## Tipo de hash e ambiguidade (Desafio 3)
+
+Antes da busca, o banner diferencia `SHA256 (auto-detectado)` de
+`SHA256 (especificado)`. A escolha explícita aparece em verde; hipóteses
+automáticas ambíguas aparecem em amarelo, com os algoritmos possíveis.
+Isso funciona para alvo único e para `--hash-file`.
+
+| Caracteres hex | Hipóteses entre algoritmos suportados | Confiança da heurística |
+| --- | --- | --- |
+| 32 | MD5 | Um candidato |
+| 40 | SHA1 | Um candidato |
+| 64 | SHA256, SHA3-256 | Ambígua; padrão SHA256 |
+| 128 | SHA512, SHA3-512 | Ambígua; padrão SHA512 |
+
+Mesmo um candidato único é uma hipótese baseada no formato, não uma prova
+do algoritmo original. `HashDetector::detect_candidates()` retorna as hipóteses
+e a confiança; `detect()` mantém a escolha padrão compatível com a base.
+Não há tentativa automática de todos os algoritmos.
+
+Compare no terminal (ambos recuperam `password`):
+
+```bash
+./build/release/hashcracker --hash 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8 \
+  --wordlist wordlists/10k-most-common.txt --threads 2
+./build/release/hashcracker --hash 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8 \
+  --type sha256 --wordlist wordlists/10k-most-common.txt --threads 2
+```
+
+Em arquivo ou pipe, o banner e as sequências ANSI são omitidos; o resultado
+simples e o JSON preservam seu formato. O aviso de ambiguidade permanece
+no stderr, sem cores. Para conferir:
+
+```bash
+./build/release/hashcracker --hash 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8 \
+  --wordlist wordlists/10k-most-common.txt --threads 2 > saida.txt 2> avisos.txt
+cat -v saida.txt avisos.txt
+```
+
+A saída deve conter `password` e o aviso; não deve conter `^[[`.
+
+Após compilar o preset debug em Linux com GCC 14+, rode:
+
+```bash
+ctest --test-dir build/debug -R 'HashDetector|cli_hash_detection' --output-on-failure
+```
+
+Com Python 3 disponível na configuração do CMake, `cli_hash_detection`
+automatiza os casos com pseudoterminal (cores) e saída redirecionada,
+para escolhas explícitas, hipóteses únicas/ambíguas e modo em lote.
+Sem Python, os testes C++ de detecção continuam disponíveis.
 
 ## Hashes de Demonstração
 

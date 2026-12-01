@@ -12,9 +12,11 @@ Connects to:
 
 #pragma once
 
+#include "src/hash/HashDetector.hpp"
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -27,7 +29,8 @@ class Progress {
              std::size_t total_candidates, const std::atomic<bool> &found,
              const std::atomic<std::size_t> &tested,
              const std::atomic<std::size_t> *cracked_count = nullptr,
-             std::size_t total_targets = 0);
+             std::size_t total_targets = 0,
+             std::optional<HashDetection> detection = std::nullopt);
 
     void print_banner() const;
     void update();
@@ -45,6 +48,7 @@ class Progress {
     const std::atomic<std::size_t> &tested_;
     const std::atomic<std::size_t> *cracked_count_;
     std::size_t total_targets_;
+    std::optional<HashDetection> detection_;
 
     std::chrono::steady_clock::time_point start_time_;
 

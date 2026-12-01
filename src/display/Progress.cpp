@@ -32,16 +32,19 @@ Connects to:
 #include "src/config/Config.hpp"
 #include <chrono>
 #include <print>
+#include <utility>
 #include <sys/ioctl.h>
 #include <unistd.h>
 
 Progress::Progress(std::string_view algorithm, std::string_view attack_mode, unsigned thread_count,
                    std::size_t total_candidates, const std::atomic<bool> &found,
                    const std::atomic<std::size_t> &tested,
-                   const std::atomic<std::size_t> *cracked_count, std::size_t total_targets)
+                   const std::atomic<std::size_t> *cracked_count, std::size_t total_targets,
+                   std::optional<HashDetection> detection)
     : algorithm_(algorithm), attack_mode_(attack_mode), thread_count_(thread_count),
       total_(total_candidates), found_(found), tested_(tested), cracked_count_(cracked_count),
-      total_targets_(total_targets), start_time_(std::chrono::steady_clock::now()) {}
+      total_targets_(total_targets), detection_(std::move(detection)),
+      start_time_(std::chrono::steady_clock::now()) {}
 
 bool Progress::is_tty() {
     return isatty(STDOUT_FILENO) != 0;
@@ -116,13 +119,35 @@ void Progress::print_banner() const {
 
     auto line1 =
         std::format("  {}  {}  v{}", config::APP_NAME, config::box::VERTICAL, config::VERSION);
-    auto line2 = std::format("  {} {} {} {} {} threads", config::box::VERTICAL, algorithm_,
-                             config::box::VERTICAL, attack_mode_, thread_count_);
+    auto line2 = std::format("  {} {} {} threads", attack_mode_, config::box::VERTICAL,
+                             thread_count_);
+    auto algorithm_line = std::format("  Algoritmo: {} ({})", algorithm_,
+                                      detection_ ? "auto-detectado" : "especificado");
+    const bool ambiguous = detection_ &&
+                           detection_->confidence == DetectionConfidence::Ambiguous;
+    auto algorithm_color = ambiguous ? config::color::YELLOW : config::color::GREEN;
 
     std::println("{}{}{}{}{}", config::color::CYAN, config::box::TOP_LEFT, top_border,
                  config::box::TOP_RIGHT, config::color::RESET);
     std::println("{}{} {:<{}}{}{}", config::color::CYAN, config::box::VERTICAL, line1,
                  inner_width - 1, config::box::VERTICAL, config::color::RESET);
+    std::println("{}{} {:<{}}{}{}", algorithm_color, config::box::VERTICAL, algorithm_line,
+                 inner_width - 1, config::box::VERTICAL, config::color::RESET);
+    if (detection_) {
+        std::string hypotheses;
+        for (auto candidate : detection_->candidates) {
+            if (!hypotheses.empty()) {
+                hypotheses += ", ";
+            }
+            hypotheses += HashDetector::type_name(candidate);
+        }
+        auto confidence_line = ambiguous
+            ? std::format("  Confianca: ambigua; hipoteses: {}", hypotheses)
+            : std::format("  Hipotese por tamanho: {} (unica entre os suportados)", hypotheses);
+        std::println("{}{} {:<{}}{}{}", algorithm_color, config::box::VERTICAL,
+                     confidence_line, inner_width - 1, config::box::VERTICAL,
+                     config::color::RESET);
+    }
     std::println("{}{} {:<{}}{}{}", config::color::CYAN, config::box::VERTICAL, line2,
                  inner_width - 1, config::box::VERTICAL, config::color::RESET);
     std::println("{}{}{}{}{}", config::color::CYAN, config::box::BOTTOM_LEFT, bot_border,

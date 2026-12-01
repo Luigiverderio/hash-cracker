@@ -15,6 +15,7 @@ Connects to:
 
 #include "src/hash/HashDetector.hpp"
 #include <gtest/gtest.h>
+#include <utility>
 
 TEST(HashDetectorTest, DetectsMD5) {
     auto result = HashDetector::detect("d41d8cd98f00b204e9800998ecf8427e");
@@ -51,4 +52,39 @@ TEST(HashDetectorTest, RejectsNonHex) {
     auto result = HashDetector::detect(std::string(64, 'z'));
     EXPECT_FALSE(result.has_value());
     EXPECT_EQ(result.error(), CrackError::InvalidHash);
+}
+
+TEST(HashDetectorTest, UniqueCandidatesAreOnlyHypothesesAmongSupportedAlgorithms) {
+    for (const auto &[length, type] :
+         {std::pair{32U, HashType::MD5}, std::pair{40U, HashType::SHA1}}) {
+        auto result = HashDetector::detect_candidates(std::string(length, 'A'));
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->candidates, std::vector<HashType>{type});
+        EXPECT_EQ(result->confidence, DetectionConfidence::SingleCandidate);
+    }
+}
+
+TEST(HashDetectorTest, ReportsSHA256AndSHA3_256AsAmbiguous) {
+    auto result = HashDetector::detect_candidates(std::string(64, 'a'));
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->candidates, (std::vector{HashType::SHA256, HashType::SHA3_256}));
+    EXPECT_EQ(result->confidence, DetectionConfidence::Ambiguous);
+    EXPECT_EQ(*HashDetector::detect(std::string(64, 'a')), result->candidates.front());
+}
+
+TEST(HashDetectorTest, ReportsSHA512AndSHA3_512AsAmbiguous) {
+    auto result = HashDetector::detect_candidates(std::string(128, 'f'));
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->candidates, (std::vector{HashType::SHA512, HashType::SHA3_512}));
+    EXPECT_EQ(result->confidence, DetectionConfidence::Ambiguous);
+    EXPECT_EQ(*HashDetector::detect(std::string(128, 'f')), result->candidates.front());
+}
+
+TEST(HashDetectorTest, CandidateDetectionRejectsInvalidInput) {
+    for (const auto &hash : {std::string{}, std::string("abc"), std::string(64, 'z'),
+                             std::string(63, 'a') + " ", std::string(128, '\n')}) {
+        auto result = HashDetector::detect_candidates(hash);
+        ASSERT_FALSE(result.has_value());
+        EXPECT_EQ(result.error(), CrackError::InvalidHash);
+    }
 }
