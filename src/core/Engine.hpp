@@ -89,7 +89,7 @@ class Engine {
             return std::expected<BruteForceAttack, CrackError>(
                 BruteForceAttack(cfg.charset, cfg.max_length, tid, total));
         } else if constexpr (std::same_as<A, RuleAttack>) {
-            return RuleAttack::create(cfg.wordlist_path, cfg.chain_rules, tid, total);
+            return RuleAttack::create(cfg.wordlist_path, cfg.chain_rules, tid, total, cfg.custom_rules);
         } else {
             return DictionaryAttack::create(cfg.wordlist_path, tid, total);
         }
@@ -105,6 +105,12 @@ class Engine {
             auto probe = DictionaryAttack::create(cfg.wordlist_path, 0, 1);
             if (!probe.has_value()) {
                 return std::unexpected(probe.error());
+            }
+            if (cfg.custom_rules) {
+                auto attack = RuleAttack::create(cfg.wordlist_path, cfg.chain_rules, 0, 1,
+                                               cfg.custom_rules);
+                if (!attack) return std::unexpected(attack.error());
+                return attack->total();
             }
             return probe->total() * 2005;
         } else {
@@ -127,7 +133,8 @@ auto Engine::crack(const CrackConfig &cfg) -> std::expected<CrackResult, CrackEr
 
     auto attack_name = resolve_attack_name(cfg);
     auto estimate = estimate_total_candidates<A>(cfg);
-    std::size_t total_estimate = estimate.value_or(0);
+    if (!estimate) return std::unexpected(estimate.error());
+    std::size_t total_estimate = *estimate;
 
     Progress progress(H::name(), attack_name, thread_count, total_estimate, pool.state().found,
                       pool.state().tested_count);
@@ -168,13 +175,12 @@ auto Engine::crack(const CrackConfig &cfg) -> std::expected<CrackResult, CrackEr
 
             std::string to_hash = apply_salt(*candidate, cfg);
 
+            ++local_count;
             if (hasher.hash(to_hash) == cfg.target_hash) {
-                state.tested_count.fetch_add(local_count, std::memory_order_relaxed);
                 state.set_result(std::move(*candidate));
                 break;
             }
 
-            ++local_count;
             if ((local_count & 0x3FF) == 0) {
                 state.tested_count.fetch_add(local_count, std::memory_order_relaxed);
                 local_count = 0;

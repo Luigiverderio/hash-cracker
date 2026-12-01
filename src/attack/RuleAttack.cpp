@@ -15,7 +15,7 @@ calling load_next_word() when the buffer is exhausted.
 Key exports:
   RuleAttack::create   - Factory wrapping a DictionaryAttack with mutation config
   RuleAttack::next     - Returns next mutation or AttackComplete
-  RuleAttack::total    - Underlying dictionary word count (mutations multiply this)
+  RuleAttack::total    - Custom candidate count, or dictionary size for legacy rules
   RuleAttack::progress - Total candidates yielded so far
 
 Connects to:
@@ -26,18 +26,31 @@ Connects to:
 
 #include "src/attack/RuleAttack.hpp"
 #include "src/rules/RuleSet.hpp"
+#include <limits>
 
 RuleAttack::RuleAttack(DictionaryAttack dict, bool chain_rules)
     : dict_(std::move(dict)), chain_rules_(chain_rules) {}
 
 std::expected<RuleAttack, CrackError> RuleAttack::create(std::string_view path, bool chain_rules,
                                                          unsigned thread_index,
-                                                         unsigned total_threads) {
+                                                         unsigned total_threads,
+                                                         std::shared_ptr<const RuleFile> custom_rules) {
+    if (total_threads == 0 || thread_index >= total_threads ||
+        (custom_rules && (chain_rules || custom_rules->size() == 0))) {
+        return std::unexpected(CrackError::InvalidConfig);
+    }
     auto dict = DictionaryAttack::create(path, thread_index, total_threads);
     if (!dict.has_value()) {
         return std::unexpected(dict.error());
     }
-    return RuleAttack(std::move(*dict), chain_rules);
+    if (custom_rules && dict->total() >
+        std::numeric_limits<std::size_t>::max() / custom_rules->size()) {
+        return std::unexpected(CrackError::InvalidConfig);
+    }
+    RuleAttack attack(std::move(*dict), chain_rules);
+    attack.custom_rules_ = std::move(custom_rules);
+    attack.rule_index_ = attack.custom_rules_ ? attack.custom_rules_->size() : 0;
+    return attack;
 }
 
 bool RuleAttack::load_next_word() {
@@ -67,6 +80,16 @@ bool RuleAttack::load_next_word() {
 }
 
 std::expected<std::string, AttackComplete> RuleAttack::next() {
+    if (custom_rules_) {
+        if (rule_index_ >= custom_rules_->size()) {
+            auto word = dict_.next();
+            if (!word) return std::unexpected(AttackComplete{});
+            current_word_ = std::move(*word);
+            rule_index_ = 0;
+        }
+        ++candidates_yielded_;
+        return custom_rules_->apply(rule_index_++, current_word_);
+    }
     while (mutation_index_ >= mutations_.size()) {
         if (!load_next_word()) {
             return std::unexpected(AttackComplete{});
@@ -78,7 +101,7 @@ std::expected<std::string, AttackComplete> RuleAttack::next() {
 }
 
 std::size_t RuleAttack::total() const {
-    return dict_.total();
+    return dict_.total() * (custom_rules_ ? custom_rules_->size() : 1);
 }
 std::size_t RuleAttack::progress() const {
     return candidates_yielded_;

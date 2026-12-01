@@ -33,6 +33,7 @@ set(HASHCRACKER_SOURCES
     src/attack/BruteForceAttack.cpp
     src/attack/RuleAttack.cpp
     src/rules/RuleSet.cpp
+    src/rules/RuleFile.cpp
     src/threading/ThreadPool.cpp
     src/display/Progress.cpp
 )
@@ -65,6 +66,7 @@ set(HASHCRACKER_TESTS
     tests/test_dictionary_attack.cpp
     tests/test_bruteforce_attack.cpp
     tests/test_rules.cpp
+    tests/test_rule_file.cpp
     tests/test_engine.cpp
     tests/test_batch.cpp
 )
@@ -118,4 +120,15 @@ foreach(type IN ITEMS sha3-256 sha3-512)
             -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
             -DCASE=json_controls -DTYPE=${type}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_batch_cli.cmake)
+endforeach()
+
+foreach(case IN ITEMS success invalid empty missing directory chain brute)
+    add_test(NAME rules_file_cli_${case}
+        COMMAND ${CMAKE_COMMAND}
+            -DHASHCRACKER=$<TARGET_FILE:hashcracker>
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/rules_file_cli_${case}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DCASE=${case}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rule_file_cli.cmake
+    )
 endforeach()

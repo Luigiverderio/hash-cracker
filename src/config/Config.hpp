@@ -33,6 +33,7 @@ Connects to:
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -127,6 +128,8 @@ struct BatchCrackResult {
     std::size_t duplicate_targets = 0;
 };
 
+class RuleFile;
+
 struct CrackConfig {
     std::string target_hash;
     std::string hash_file_path;
@@ -144,6 +147,7 @@ struct CrackConfig {
     bool bruteforce = false;
     bool use_rules = false;
     bool chain_rules = false;
+    std::shared_ptr<const RuleFile> custom_rules;
 };
 
 struct CrackResult {

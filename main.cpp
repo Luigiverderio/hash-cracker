@@ -288,6 +288,7 @@ int main(int argc, char *argv[]) {
         "max-length", po::value<std::size_t>()->default_value(config::DEFAULT_MAX_BRUTE_LENGTH),
         "Max password length for brute-force")("rules,r",
                                                "Apply mutation rules to dictionary words")(
+        "rules-file", po::value<std::string>(), "Custom rules file (implies --rules)")(
         "chain-rules", "Chain mutation rules in combination")("salt", po::value<std::string>(),
                                                               "Salt value to prepend/append")(
         "salt-position", po::value<std::string>()->default_value("prepend"),
@@ -325,7 +326,7 @@ int main(int argc, char *argv[]) {
     cfg.hash_type = vm["type"].as<std::string>();
     cfg.thread_count = vm["threads"].as<unsigned>();
     cfg.bruteforce = vm.count("bruteforce") > 0;
-    cfg.use_rules = vm.count("rules") > 0;
+    cfg.use_rules = vm.count("rules") > 0 || vm.count("rules-file") > 0;
     cfg.chain_rules = vm.count("chain-rules") > 0;
     cfg.max_length = vm["max-length"].as<std::size_t>();
 
@@ -338,6 +339,22 @@ int main(int argc, char *argv[]) {
     cfg.salt_position = vm["salt-position"].as<std::string>();
     if (vm.count("output")) {
         cfg.output_path = vm["output"].as<std::string>();
+    }
+
+    if (vm.count("rules-file")) {
+        if (cfg.bruteforce || cfg.chain_rules) {
+            std::println(stderr, "Error: --rules-file cannot be combined with --bruteforce or --chain-rules");
+            return 1;
+        }
+        const auto path = vm["rules-file"].as<std::string>();
+        auto rules = RuleFile::load(path);
+        if (!rules) {
+            const auto &error = rules.error();
+            std::println(stderr, "Error: rules file '{}', line {}, column {}: {}",
+                         path, error.line, error.column, error.message);
+            return 1;
+        }
+        cfg.custom_rules = std::make_shared<const RuleFile>(std::move(*rules));
     }
 
     if (cfg.bruteforce) {
