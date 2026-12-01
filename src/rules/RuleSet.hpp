@@ -2,7 +2,7 @@
 ©AngelaMos | 2026
 RuleSet.hpp
 
-Password mutation rules using C++23 std::generator coroutines
+Password mutation rules with portable, owned candidate collections
 
 Connects to:
   rules/RuleSet.cpp     - implementation of all mutation generators
@@ -12,18 +12,18 @@ Connects to:
 
 #pragma once
 
-#include <generator>
+#include <vector>
 #include <string>
 #include <string_view>
 
 class RuleSet {
   public:
-    static std::generator<std::string> capitalize_first(std::string_view word);
-    static std::generator<std::string> uppercase_all(std::string_view word);
-    static std::generator<std::string> leet_speak(std::string_view word);
-    static std::generator<std::string> append_digits(std::string_view word);
-    static std::generator<std::string> prepend_digits(std::string_view word);
-    static std::generator<std::string> reverse(std::string_view word);
-    static std::generator<std::string> toggle_case(std::string_view word);
-    static std::generator<std::string> apply_all(std::string_view word);
+    static std::vector<std::string> capitalize_first(std::string_view word);
+    static std::vector<std::string> uppercase_all(std::string_view word);
+    static std::vector<std::string> leet_speak(std::string_view word);
+    static std::vector<std::string> append_digits(std::string_view word);
+    static std::vector<std::string> prepend_digits(std::string_view word);
+    static std::vector<std::string> reverse(std::string_view word);
+    static std::vector<std::string> toggle_case(std::string_view word);
+    static std::vector<std::string> apply_all(std::string_view word);
 };
