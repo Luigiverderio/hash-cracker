@@ -23,6 +23,7 @@ Connects to:
   io/HashFileLoader.hpp       - Batch hash file loading when hash_file_path is set
   threading/ThreadPool.hpp    - ThreadPool for parallel worker dispatch
   display/Progress.hpp        - Progress for live terminal feedback
+  attack/MaskAttack.hpp       - instantiated when A = MaskAttack
   attack/BruteForceAttack.hpp - instantiated when A = BruteForceAttack
   attack/DictionaryAttack.hpp - instantiated when A = DictionaryAttack
   attack/RuleAttack.hpp       - instantiated when A = RuleAttack
@@ -33,6 +34,7 @@ Connects to:
 
 #include "src/attack/BruteForceAttack.hpp"
 #include "src/attack/DictionaryAttack.hpp"
+#include "src/attack/MaskAttack.hpp"
 #include "src/attack/RuleAttack.hpp"
 #include "src/config/Config.hpp"
 #include "src/core/Concepts.hpp"
@@ -64,6 +66,9 @@ class Engine {
 
   private:
     static std::string_view resolve_attack_name(const CrackConfig &cfg) {
+        if (!cfg.mask.empty()) {
+            return "Mask";
+        }
         if (cfg.bruteforce) {
             return "Brute Force";
         }
@@ -71,6 +76,13 @@ class Engine {
             return "Rules";
         }
         return "Dictionary";
+    }
+
+    static std::string attack_label(const CrackConfig &cfg, std::size_t total) {
+        if (!cfg.mask.empty()) {
+            return std::format("Mask ({} candidates)", total);
+        }
+        return std::string(resolve_attack_name(cfg));
     }
 
     static std::string apply_salt(std::string_view candidate, const CrackConfig &cfg) {
@@ -85,11 +97,13 @@ class Engine {
 
     template <AttackStrategy A>
     static auto make_worker_attack(const CrackConfig &cfg, unsigned tid, unsigned total) {
-        if constexpr (std::same_as<A, BruteForceAttack>) {
+        if constexpr (std::same_as<A, MaskAttack>) {
+            return MaskAttack::create(cfg.mask, tid, total);
+        } else if constexpr (std::same_as<A, BruteForceAttack>) {
             return std::expected<BruteForceAttack, CrackError>(
                 BruteForceAttack(cfg.charset, cfg.max_length, tid, total));
         } else if constexpr (std::same_as<A, RuleAttack>) {
-            return RuleAttack::create(cfg.wordlist_path, cfg.chain_rules, tid, total);
+            return RuleAttack::create(cfg.wordlist_path, cfg.chain_rules, tid, total, cfg.custom_rules);
         } else {
             return DictionaryAttack::create(cfg.wordlist_path, tid, total);
         }
@@ -98,13 +112,25 @@ class Engine {
     template <AttackStrategy A>
     static auto estimate_total_candidates(const CrackConfig &cfg)
         -> std::expected<std::size_t, CrackError> {
-        if constexpr (std::same_as<A, BruteForceAttack>) {
+        if constexpr (std::same_as<A, MaskAttack>) {
+            auto probe = MaskAttack::create(cfg.mask, 0, 1);
+            if (!probe) {
+                return std::unexpected(probe.error());
+            }
+            return probe->total();
+        } else if constexpr (std::same_as<A, BruteForceAttack>) {
             BruteForceAttack probe(cfg.charset, cfg.max_length, 0, 1);
             return probe.total();
         } else if constexpr (std::same_as<A, RuleAttack>) {
             auto probe = DictionaryAttack::create(cfg.wordlist_path, 0, 1);
             if (!probe.has_value()) {
                 return std::unexpected(probe.error());
+            }
+            if (cfg.custom_rules) {
+                auto attack = RuleAttack::create(cfg.wordlist_path, cfg.chain_rules, 0, 1,
+                                               cfg.custom_rules);
+                if (!attack) return std::unexpected(attack.error());
+                return attack->total();
             }
             return probe->total() * 2005;
         } else {
@@ -125,11 +151,12 @@ auto Engine::crack(const CrackConfig &cfg) -> std::expected<CrackResult, CrackEr
 
     ThreadPool pool(thread_count);
 
-    auto attack_name = resolve_attack_name(cfg);
     auto estimate = estimate_total_candidates<A>(cfg);
-    std::size_t total_estimate = estimate.value_or(0);
+    if (!estimate) return std::unexpected(estimate.error());
+    std::size_t total_estimate = *estimate;
 
-    Progress progress(H::name(), attack_name, thread_count, total_estimate, pool.state().found,
+    auto mode_label = attack_label(cfg, total_estimate);
+    Progress progress(H::name(), mode_label, thread_count, total_estimate, pool.state().found,
                       pool.state().tested_count, nullptr, 0, cfg.hash_detection);
 
     if (Progress::is_tty()) {
@@ -168,13 +195,12 @@ auto Engine::crack(const CrackConfig &cfg) -> std::expected<CrackResult, CrackEr
 
             std::string to_hash = apply_salt(*candidate, cfg);
 
+            ++local_count;
             if (hasher.hash(to_hash) == cfg.target_hash) {
-                state.tested_count.fetch_add(local_count, std::memory_order_relaxed);
                 state.set_result(std::move(*candidate));
                 break;
             }
 
-            ++local_count;
             if ((local_count & 0x3FF) == 0) {
                 state.tested_count.fetch_add(local_count, std::memory_order_relaxed);
                 local_count = 0;
@@ -280,7 +306,7 @@ auto Engine::crack_batch(const CrackConfig &cfg) -> std::expected<BatchCrackResu
     std::unordered_map<std::string, std::string> cracked_map;
     alignas(64) std::atomic<std::size_t> cracked_count{0};
 
-    auto mode_label = std::format("{} (Batch: {})", resolve_attack_name(cfg), total_targets);
+    auto mode_label = std::format("{} (Batch: {})", attack_label(cfg, *total_estimate), total_targets);
     Progress progress(H::name(), mode_label, thread_count, *total_estimate, pool.state().found,
                       pool.state().tested_count, &cracked_count, total_targets,
                       cfg.hash_detection);

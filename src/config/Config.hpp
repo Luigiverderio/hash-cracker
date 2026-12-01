@@ -34,6 +34,7 @@ Connects to:
 
 #include "src/hash/HashDetector.hpp"
 #include <cstddef>
+#include <memory>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -129,6 +130,8 @@ struct BatchCrackResult {
     std::size_t duplicate_targets = 0;
 };
 
+class RuleFile;
+
 struct CrackConfig {
     std::string target_hash;
     std::string hash_file_path;
@@ -140,6 +143,7 @@ struct CrackConfig {
     std::optional<HashDetection> hash_detection;
     std::string wordlist_path;
     std::string charset;
+    std::string mask;
     std::string salt;
     std::string salt_position = "prepend";
     std::string output_path;
@@ -148,6 +152,7 @@ struct CrackConfig {
     bool bruteforce = false;
     bool use_rules = false;
     bool chain_rules = false;
+    std::shared_ptr<const RuleFile> custom_rules;
 };
 
 struct CrackResult {

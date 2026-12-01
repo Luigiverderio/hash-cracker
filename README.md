@@ -98,6 +98,61 @@ ocorre um erro. Com `--output`, falhas ao abrir, escrever ou fechar o relatório
 são informadas em stderr e resultam em código `1`, mesmo que haja alvos
 encontrados. A pasta de destino precisa existir.
 
+
+### Arquivo de regras personalizado — Desafio 4
+
+`--rules-file arquivo.rules` ativa o ataque de dicionário com regras do arquivo,
+sem precisar de `--rules`. O arquivo é validado antes da busca e compartilhado
+entre as threads. Funciona com `--hash`, `--hash-file`, salt e relatório JSON.
+Sem `--rules-file`, `--rules` e `--chain-rules` mantêm o comportamento da base.
+`--rules-file` não aceita `--bruteforce` nem `--chain-rules`: a composição é
+escrita explicitamente em cada linha.
+
+| Operação | Efeito | Exemplo sobre `sec` |
+| --- | --- | --- |
+| `:` | Identidade | `sec` |
+| `c` | Coloca somente o primeiro caractere em maiúscula | `Sec` |
+| `u` | Tudo em maiúsculas | `SEC` |
+| `l` | Tudo em minúsculas | `sec` |
+| `r` | Inverte a palavra | `ces` |
+| `$X` | Acrescenta o caractere literal X | `$4` → `sec4` |
+| `^X` | Prefixa o caractere literal X | `^4` → `4sec` |
+| `sXY` | Substitui todas as ocorrências exatas de X por Y | `se3` → `s3c` |
+
+Cada linha produz **um candidato por palavra**, aplicando suas operações da
+esquerda para a direita: `c$4$2` transforma `sec` em `Sec42`. Cada nova linha
+recomeça da palavra original; não há composição entre linhas. O candidato
+original só é incluído se alguma regra o produzir, por exemplo `:`. Duplicatas
+são preservadas e contam como tentativas. N palavras e R regras produzem N × R
+candidatos se a busca esgotar o dicionário; encontrar os alvos encerra antes.
+
+Linhas vazias e comentários iniciados por `#` são ignorados. Espaços e tabs
+podem separar operações, e comentários ao final da linha são aceitos. Os
+argumentos de `$`, `^` e `s` devem ser caracteres ASCII imprimíveis sem espaço,
+adjacentes ao comando. Durante a leitura dos argumentos, `#` é literal: `$#`
+acrescenta `#`; `: # comentário` preserva a palavra. `$[0-9]` não é um intervalo;
+use uma linha por dígito. Arquivos LF e CRLF são aceitos, inclusive sem newline
+final. A conversão de caixa é ASCII, `c` preserva os demais caracteres e `s`
+diferencia maiúsculas de minúsculas. Esta sintaxe é um subconjunto próprio,
+sem compatibilidade completa com hashcat ou operações Unicode.
+
+Operações desconhecidas e argumentos ausentes rejeitam todo o arquivo com
+número de linha e coluna (ambos começam em 1). Arquivos vazios, sem regras ou
+inacessíveis também são rejeitados; erros de arquivo usam linha/coluna 0.
+
+```bash
+# A wordlist contém apenas sec; as regras contêm : e c$4$2.
+./build/debug/hashcracker \
+  --hash 5bdf0151e4392fac8e250fb7a117680f0d9668a65c73ac78afe0db524df69736 \
+  --type sha256 --wordlist tests/data/sec_wordlist.txt \
+  --rules-file tests/data/sec42.rules --threads 2
+# Recupera Sec42 em 2 candidatos.
+```
+
+Para validar: `cmake --preset debug && cmake --build build/debug -j 2` e
+`ctest --test-dir build/debug --output-on-failure`. Os testes cobrem operações,
+composição, parsing, erros, particionamento, progresso, batch, salt e a CLI.
+
 ## 🎬 Demo
 
 Execute a ferramenta com os hashes de demonstração e explique:
@@ -129,6 +184,91 @@ Execute a ferramenta com os hashes de demonstração e explique:
 | M3 — Regras          | Semana 3       | Sistema de mutação baseada em regras (ver `learn/03-IMPLEMENTATION.md`, `learn/04-CHALLENGES.md`)        |
 | M4 — Concorrência    | Semana 4       | Multi-threading com particionamento de trabalho (ver `learn/03-IMPLEMENTATION.md`)                       |
 | M5 — Integração      | Semana 5       | Integração de todos os módulos, testes, demo (ver `learn/04-CHALLENGES.md`)                              |
+
+## Ataque de máscara (Desafio 6)
+
+`--mask` descreve um candidato de tamanho fixo por posição. Não exige wordlist.
+As posições variáveis são expandidas sob demanda, com particionamento entre
+threads, hashing, salt e progresso. Funciona para `--hash` e `--hash-file`.
+
+| Máscara | Conjunto |
+| --- | --- |
+| `?l` | Letras ASCII minúsculas (`a` a `z`) |
+| `?u` | Letras ASCII maiúsculas (`A` a `Z`) |
+| `?d` | Dígitos (`0` a `9`) |
+| `?s` | Especiais de `config::CHARSET_SPECIAL`, mostrados abaixo |
+| `?a` | União de `?l`, `?u`, `?d` e `?s` |
+| `??` | Um ponto de interrogação literal |
+| Outros caracteres | Literais preservados |
+
+O conjunto de especiais é exatamente:
+
+```text
+!@#$%^&*()-_=+[]{}|;:,.<>?/~`
+```
+
+`?a` usa esses conjuntos do projeto, não todos os caracteres imprimíveis;
+não inclui espaço, aspas ou barra invertida. Use aspas simples ao passar a
+máscara no shell para proteger `?`, `$`, `*` e outros caracteres especiais.
+
+O espaço de busca é o produto dos tamanhos dos conjuntos por posição.
+`Sec?d?d` contém **100 candidatos**, de `Sec00` a `Sec99`, e aparece como
+`Mask (100 candidates)` no banner. A posição mais à direita varia primeiro.
+Não são armazenados todos os candidatos em memória. Máscara vazia, `?`
+incompleto e códigos desconhecidos (como `?z`) são rejeitados; um espaço que
+não cabe em `std::size_t` produz erro de estouro antes da busca.
+
+`--mask` é um modo independente: não pode ser combinado com `--wordlist`,
+`--rules`, `--rules-file`, `--chain-rules`, `--bruteforce`, `--charset` ou
+`--max-length`. As opções `--type`, `--threads`, `--salt`, `--salt-position`
+e `--output` continuam disponíveis.
+
+### Demonstração: dicionário, regras e máscara
+
+Após compilar o release, rode na pasta do projeto com o comando instalado
+`hashcracker` (ou `./build/release/hashcracker`):
+
+```bash
+HASH=5bdf0151e4392fac8e250fb7a117680f0d9668a65c73ac78afe0db524df69736
+
+hashcracker --hash "$HASH" --type sha256 --threads 1 \
+  --wordlist tests/data/sec_wordlist.txt
+# Não encontra: a wordlist contém apenas sec.
+
+hashcracker --hash "$HASH" --type sha256 --threads 1 \
+  --wordlist tests/data/sec_wordlist.txt --rules-file tests/data/sec42.rules
+# Recupera Sec42 por c$4$2 (a outra regra é a identidade).
+
+hashcracker --hash "$HASH" --type sha256 --threads 1 --mask 'Sec?d?d'
+# Recupera Sec42, testando Sec00 até Sec42.
+
+hashcracker --hash "$HASH" --type sha256 --threads 2 --mask 'Sec?d?d'
+# Mesmo resultado usando duas threads.
+```
+
+| Estratégia | Informação usada | Candidatos possíveis | Testados (1 thread) | Resultado |
+| --- | --- | --- | --- | --- |
+| Dicionário puro | Palavra `sec` na wordlist | 1 | 1 | Não encontra `Sec42` |
+| Regras (desafio 4) | Wordlist e identidade/`c$4$2` | 2 | 2 | `Sec42` |
+| Máscara | Prefixo `Sec` e dois dígitos | 100 | 43 | `Sec42` |
+
+A contagem testada para antes do fim ao encontrar a senha. Com várias
+threads, ela pode variar conforme o escalonamento; o espaço da máscara
+permanece em 100. Para um `?` literal, use por exemplo `'Sec42??'`.
+
+Testes da máscara e da demonstração comparativa:
+
+```bash
+cmake --preset debug
+cmake --build --preset debug
+ctest --test-dir build/debug -R 'Mask|mask_cli' --output-on-failure
+```
+
+Os testes C++ verificam os conjuntos, bases mistas, estouro e cobertura sem
+omissões/repetições, inclusive com mais partições que candidatos. Os testes
+CLI cobrem erros, lote e a comparação acima. Com Python 3 disponível na
+configuração do CMake, o teste de pseudoterminal verifica o banner exato e
+os seis algoritmos de hash.
 
 ## 🚀 Getting Started
 
