@@ -28,7 +28,7 @@ Quando atacantes invadem um banco de dados, eles não obtêm senhas em texto sim
 
 - Design de templates baseado em políticas em C++23 com restrições de conceitos (concepts).
 - `std::expected` para tratamento de erros combinável sem exceções.
-- `std::generator` para avaliação preguiçosa (lazy evaluation) com coroutines.
+- Coleções de mutações por palavra com `std::vector`, compatíveis com macOS e Linux.
 - E/S de arquivo mapeada em memória com mmap para leitura de wordlist com zero-copy.
 - Particionamento de trabalho multi-threaded com `std::jthread` e atomics.
 - OpenSSL EVP API para computação de hash.
@@ -105,7 +105,7 @@ hash-cracker/
 │   │   ├── DictionaryAttack     Leitor de wordlist mmap com particionamento
 │   │   ├── BruteForceAttack     Gerador de keyspace com particionamento
 │   │   └── RuleAttack           Dicionário + regras de mutação
-│   ├── rules/RuleSet            Transformações de mutação via std::generator
+│   ├── rules/RuleSet            Transformações de mutação em coleções por palavra
 │   ├── io/MappedFile            Wrapper RAII para mmap
 │   ├── threading/ThreadPool     Particionamento de trabalho std::jthread
 │   └── display/Progress         Exibição de progresso no terminal

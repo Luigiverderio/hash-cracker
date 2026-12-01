@@ -187,13 +187,53 @@ Execute a ferramenta com os hashes de demonstração e explique:
 
 ## 🚀 Getting Started
 
+O projeto compila e executa nativamente em **macOS e Linux**. Docker é opcional.
+Instale um compilador com `<expected>`, `<format>` e `<print>` de C++23,
+CMake 3.25+, Ninja, OpenSSL e Boost (program_options).
+
+No **macOS**, use Xcode Command Line Tools atualizado (AppleClang/libc++)
+e as bibliotecas do Homebrew, para manter compilador e dependências compatíveis:
+
+```bash
+xcode-select --install  # apenas se as Command Line Tools não estiverem instaladas
+brew install cmake ninja openssl boost
 ```
-bash
-./install.sh
-hashcracker --hash 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8 \
-  --wordlist wordlists/10k-most-common.txt
-# ✔ QUEBRADO: password
+
+No **Ubuntu 24.04**, por exemplo:
+
+```bash
+sudo apt-get update
+sudo apt-get install g++-14 cmake ninja-build libssl-dev libboost-program-options-dev
+export CXX=g++-14
 ```
+
+Na pasta do projeto, compile e execute:
+
+```bash
+cmake --preset release
+cmake --build --preset release
+./build/release/hashcracker --hash 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8 \
+  --wordlist wordlists/10k-most-common.txt --threads 2
+# Recupera: password
+```
+
+O preset release não compila nem baixa dependências de testes. Para testar:
+
+```bash
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug
+```
+
+O CMake usa GoogleTest instalado quando disponível (opcional:
+`brew install googletest`) ou baixa a versão fixada na primeira configuração debug.
+As regras retornam coleções por palavra, sem exigir `<generator>` da biblioteca padrão.
+Não é necessário instalar GCC no macOS. O script `./install.sh` instala as dependências,
+compila o release e cria um atalho em `~/.local/bin`.
+
+Se você já configurou o mesmo diretório de build com outro compilador,
+use um diretório novo com `cmake -S . -B build/nativo -G Ninja -DBUILD_TESTING=OFF`,
+seguido de `cmake --build build/nativo`; não reutilize o cache de GCC com AppleClang.
 
 > [!TIP]
 > Este projeto usa o [`just`](https://github.com/casey/just) como executor de comandos. Digite `just` para ver todos os comandos disponíveis.

@@ -278,7 +278,7 @@ A configuração em tempo de execução flui através de `CrackConfig`, preenchi
 | ----------------------- | ------------------------- | --------------------------------------------------------- |
 | Políticas de template   | Interfaces virtuais       | Zero overhead no loop crítico                             |
 | `std::expected`         | Exceções                  | Caminhos de erro explícitos, sem fluxo de controle oculto |
-| `std::generator`        | Retornar `vector<string>` | Avaliação preguiçosa, terminação antecipada               |
+| `vector<string>` por palavra | `std::generator` | Compatibilidade com AppleClang; o ataque já armazena mutações por palavra |
 | mmap                    | `std::ifstream`           | Zero-copy, sem syscall por linha                          |
 | Particionamento de trab | Fila de roubo de trab     | Zero contenção entre threads                              |
 | Atomics relaxados       | seq_cst                   | Progresso aproximado está ok, economiza custo de fence    |

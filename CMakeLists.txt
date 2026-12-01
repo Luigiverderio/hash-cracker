@@ -22,6 +22,19 @@ target_compile_options(project_warnings INTERFACE
     -Woverloaded-virtual -Wsign-conversion
 )
 
+# Homebrew is not on CMake's default search path on every macOS installation.
+if(APPLE)
+    find_program(HOMEBREW_EXECUTABLE brew)
+    if(HOMEBREW_EXECUTABLE)
+        execute_process(COMMAND ${HOMEBREW_EXECUTABLE} --prefix
+            OUTPUT_VARIABLE HOMEBREW_PREFIX OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE HOMEBREW_STATUS)
+        if(HOMEBREW_STATUS EQUAL 0)
+            list(APPEND CMAKE_PREFIX_PATH "${HOMEBREW_PREFIX}")
+        endif()
+    endif()
+endif()
+
 find_package(OpenSSL REQUIRED)
 find_package(Boost REQUIRED COMPONENTS program_options)
 
@@ -50,6 +63,10 @@ target_link_libraries(hashcracker
     PRIVATE hashcracker_lib Boost::program_options project_warnings
 )
 
+include(CTest)
+if(BUILD_TESTING)
+find_package(GTest QUIET)
+if(NOT GTest_FOUND)
 include(FetchContent)
 FetchContent_Declare(googletest
     GIT_REPOSITORY https://github.com/google/googletest.git
@@ -58,7 +75,7 @@ FetchContent_Declare(googletest
     SYSTEM
 )
 FetchContent_MakeAvailable(googletest)
-enable_testing()
+endif()
 
 set(HASHCRACKER_TESTS
     tests/test_hashers.cpp
@@ -132,3 +149,5 @@ foreach(case IN ITEMS success invalid empty missing directory chain brute)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rule_file_cli.cmake
     )
 endforeach()
+
+endif() # BUILD_TESTING
