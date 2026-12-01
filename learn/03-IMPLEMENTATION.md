@@ -204,14 +204,14 @@ std::string index_to_candidate(std::size_t index) const {
 
 Este é o mesmo algoritmo de conversão de um número decimal para base-N, exceto que os "dígitos" são caracteres do charset. O índice 0 mapeia para a primeira string de um único caractere, e os índices aumentam através de todas as strings de um caractere, depois todas as strings de dois caracteres, e assim por diante.
 
-## Mutações Baseadas em Regras com std::generator
+## Mutações Baseadas em Regras com coleções por palavra
 
 ### Regras Individuais
 
-Cada regra é uma coroutine que produz mutações de forma preguiçosa (lazily):
+Cada regra retorna uma coleção de mutações da palavra atual:
 
 ```cpp
-std::generator<std::string> RuleSet::leet_speak(std::string_view word) {
+std::vector<std::string> RuleSet::leet_speak(std::string_view word) {
     std::string result(word);
     for (auto& c : result) {
         auto lower = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -219,29 +219,21 @@ std::generator<std::string> RuleSet::leet_speak(std::string_view word) {
             if (lower == from) { c = to; break; }
         }
     }
-    co_yield std::move(result);
+    return {std::move(result)};
 }
 ```
 
-A palavra-chave `co_yield` suspende a função e retorna o valor. Quando o chamador solicita o próximo valor, a execução recomeça de onde parou. Para regras simples como leet speak, há apenas um yield. Para append_digits, há 1000 yields (um por dígito de 0 a 999).
+Para regras simples como leet speak, há um resultado. Para `append_digits`,
+há 1000 resultados (sufixos de 0 a 999). `RuleAttack` já mantém as mutações
+em um buffer por palavra; o dicionário não é carregado integralmente.
+Retornar `std::vector` evita exigir `std::generator`, ainda indisponível
+em algumas bibliotecas padrão, e permite compilar nativamente no macOS.
 
 ### Compondo Regras
 
-`apply_all()` delega para cada regra usando `std::ranges::elements_of`:
-
-```cpp
-std::generator<std::string> RuleSet::apply_all(std::string_view word) {
-    co_yield std::ranges::elements_of(capitalize_first(word));
-    co_yield std::ranges::elements_of(uppercase_all(word));
-    co_yield std::ranges::elements_of(leet_speak(word));
-    co_yield std::ranges::elements_of(append_digits(word));
-    co_yield std::ranges::elements_of(prepend_digits(word));
-    co_yield std::ranges::elements_of(reverse(word));
-    co_yield std::ranges::elements_of(toggle_case(word));
-}
-```
-
-`elements_of` é um recurso do C++23 para delegar para sub-geradores. Sem ele, você escreveria `for (auto&& s : sub_gen) { co_yield std::move(s); }` para cada regra, o que é verboso e tem overhead de O(profundidade) por elemento.
+`apply_all()` combina as coleções na ordem: capitalização, maiúsculas, leet,
+sufixos, prefixos, inversão e alternância de caixa. As strings são movidas
+para o resultado; candidatos repetidos são preservados, como na base.
 
 ### O Mapa Leet
 

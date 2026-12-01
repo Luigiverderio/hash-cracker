@@ -24,8 +24,8 @@ Connects to:
 #include <ranges>
 #include <vector>
 
-static std::vector<std::string> collect(std::generator<std::string> gen) {
-    return std::ranges::to<std::vector<std::string>>(std::move(gen));
+static std::vector<std::string> collect(std::vector<std::string> candidates) {
+    return candidates;
 }
 
 TEST(RuleSetTest, CapitalizeFirst) {
@@ -110,4 +110,19 @@ TEST(RuleAttackTest, ChainRulesProducesMoreCandidates) {
     }
 
     EXPECT_GT(count_with, count_without);
+}
+
+TEST(RuleSetTest, PreservesCandidateOrderAndCount) {
+    const auto candidates = RuleSet::apply_all("password");
+    ASSERT_EQ(candidates.size(), 2005);
+    EXPECT_EQ(candidates[0], "Password");
+    EXPECT_EQ(candidates[1], "PASSWORD");
+    EXPECT_EQ(candidates[2], "p@$$w0rd");
+    EXPECT_EQ(candidates[3], "password0");
+    EXPECT_EQ(candidates[1002], "password999");
+    EXPECT_EQ(candidates[1003], "0password");
+    EXPECT_EQ(candidates[2002], "999password");
+    EXPECT_EQ(candidates[2003], "drowssap");
+    EXPECT_EQ(candidates[2004], "PASSWORD");
+    EXPECT_TRUE(RuleSet::capitalize_first("").empty());
 }

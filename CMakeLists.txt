@@ -22,6 +22,19 @@ target_compile_options(project_warnings INTERFACE
     -Woverloaded-virtual -Wsign-conversion
 )
 
+# Homebrew is not on CMake's default search path on every macOS installation.
+if(APPLE)
+    find_program(HOMEBREW_EXECUTABLE brew)
+    if(HOMEBREW_EXECUTABLE)
+        execute_process(COMMAND ${HOMEBREW_EXECUTABLE} --prefix
+            OUTPUT_VARIABLE HOMEBREW_PREFIX OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE HOMEBREW_STATUS)
+        if(HOMEBREW_STATUS EQUAL 0)
+            list(APPEND CMAKE_PREFIX_PATH "${HOMEBREW_PREFIX}")
+        endif()
+    endif()
+endif()
+
 find_package(OpenSSL REQUIRED)
 find_package(Boost REQUIRED COMPONENTS program_options)
 
@@ -31,6 +44,7 @@ set(HASHCRACKER_SOURCES
     src/io/HashFileLoader.cpp
     src/attack/DictionaryAttack.cpp
     src/attack/BruteForceAttack.cpp
+    src/attack/MaskAttack.cpp
     src/attack/RuleAttack.cpp
     src/rules/RuleSet.cpp
     src/rules/RuleFile.cpp
@@ -50,6 +64,10 @@ target_link_libraries(hashcracker
     PRIVATE hashcracker_lib Boost::program_options project_warnings
 )
 
+include(CTest)
+if(BUILD_TESTING)
+find_package(GTest QUIET)
+if(NOT GTest_FOUND)
 include(FetchContent)
 FetchContent_Declare(googletest
     GIT_REPOSITORY https://github.com/google/googletest.git
@@ -58,13 +76,14 @@ FetchContent_Declare(googletest
     SYSTEM
 )
 FetchContent_MakeAvailable(googletest)
-enable_testing()
+endif()
 
 set(HASHCRACKER_TESTS
     tests/test_hashers.cpp
     tests/test_hash_detector.cpp
     tests/test_dictionary_attack.cpp
     tests/test_bruteforce_attack.cpp
+    tests/test_mask_attack.cpp
     tests/test_rules.cpp
     tests/test_rule_file.cpp
     tests/test_engine.cpp
@@ -132,3 +151,23 @@ foreach(case IN ITEMS success invalid empty missing directory chain brute)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rule_file_cli.cmake
     )
 endforeach()
+
+foreach(case IN ITEMS success literal batch exhausted invalid empty incomplete overflow
+                      brute rules rules_file chain wordlist charset length comparison)
+    add_test(NAME mask_cli_${case}
+        COMMAND ${CMAKE_COMMAND}
+            -DHASHCRACKER=$<TARGET_FILE:hashcracker>
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/mask_cli_${case}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DCASE=${case}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mask_cli.cmake)
+endforeach()
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND AND UNIX)
+    add_test(NAME mask_cli_terminal
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mask_terminal.py
+            --binary $<TARGET_FILE:hashcracker>)
+    set_tests_properties(mask_cli_terminal PROPERTIES TIMEOUT 40)
+endif()
+
+endif() # BUILD_TESTING

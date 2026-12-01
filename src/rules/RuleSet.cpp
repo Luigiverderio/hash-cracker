@@ -2,18 +2,11 @@
 ©AngelaMos | 2026
 RuleSet.cpp
 
-Coroutine-based password mutation generators
+Password mutation functions returning owned candidate collections.
 
-Each static method is a C++23 generator that co_yields transformed
-candidates from a base word. capitalize_first uppercases the first
-character. uppercase_all transforms every character. leet_speak applies
-a fixed substitution map (a->@, e->3, i->1, o->0, s->$, t->7).
-append_digits and prepend_digits yield the word with every integer from
-0 to MAX_APPEND_DIGIT/MAX_PREPEND_DIGIT (999 by default, producing 1000
-candidates each). reverse yields the reversed string. toggle_case swaps
-upper to lower and vice versa. apply_all chains all generators together
-using co_yield std::ranges::elements_of, producing ~2005 mutations per
-input word.
+RuleAttack already buffers mutations per dictionary word. Returning vectors
+keeps that behavior and candidate order while supporting standard libraries
+without C++23 std::generator, including AppleClang/libc++ on macOS.
 
 Key exports:
   RuleSet::capitalize_first - Uppercase first letter
@@ -42,23 +35,23 @@ Connects to:
 static constexpr std::array<std::pair<char, char>, 6> LEET_MAP = {
     {{'a', '@'}, {'e', '3'}, {'i', '1'}, {'o', '0'}, {'s', '$'}, {'t', '7'}}};
 
-std::generator<std::string> RuleSet::capitalize_first(std::string_view word) {
+std::vector<std::string> RuleSet::capitalize_first(std::string_view word) {
     if (word.empty()) {
-        co_return;
+        return {};
     }
     std::string result(word);
     result[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(result[0])));
-    co_yield std::move(result);
+    return {std::move(result)};
 }
 
-std::generator<std::string> RuleSet::uppercase_all(std::string_view word) {
+std::vector<std::string> RuleSet::uppercase_all(std::string_view word) {
     std::string result(word);
     std::ranges::transform(result, result.begin(),
                            [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    co_yield std::move(result);
+    return {std::move(result)};
 }
 
-std::generator<std::string> RuleSet::leet_speak(std::string_view word) {
+std::vector<std::string> RuleSet::leet_speak(std::string_view word) {
     std::string result(word);
     for (auto &c : result) {
         auto lower = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -69,29 +62,35 @@ std::generator<std::string> RuleSet::leet_speak(std::string_view word) {
             }
         }
     }
-    co_yield std::move(result);
+    return {std::move(result)};
 }
 
-std::generator<std::string> RuleSet::append_digits(std::string_view word) {
+std::vector<std::string> RuleSet::append_digits(std::string_view word) {
     std::string base(word);
+    std::vector<std::string> results;
+    results.reserve(config::MAX_APPEND_DIGIT + 1);
     for (std::size_t i = 0; i <= config::MAX_APPEND_DIGIT; ++i) {
-        co_yield base + std::to_string(i);
+        results.push_back(base + std::to_string(i));
     }
+    return results;
 }
 
-std::generator<std::string> RuleSet::prepend_digits(std::string_view word) {
+std::vector<std::string> RuleSet::prepend_digits(std::string_view word) {
     std::string base(word);
+    std::vector<std::string> results;
+    results.reserve(config::MAX_PREPEND_DIGIT + 1);
     for (std::size_t i = 0; i <= config::MAX_PREPEND_DIGIT; ++i) {
-        co_yield std::to_string(i) + base;
+        results.push_back(std::to_string(i) + base);
     }
+    return results;
 }
 
-std::generator<std::string> RuleSet::reverse(std::string_view word) {
+std::vector<std::string> RuleSet::reverse(std::string_view word) {
     std::string result(word.rbegin(), word.rend());
-    co_yield std::move(result);
+    return {std::move(result)};
 }
 
-std::generator<std::string> RuleSet::toggle_case(std::string_view word) {
+std::vector<std::string> RuleSet::toggle_case(std::string_view word) {
     std::string result(word);
     std::ranges::transform(result, result.begin(), [](unsigned char c) {
         if (std::islower(c)) {
@@ -99,15 +98,18 @@ std::generator<std::string> RuleSet::toggle_case(std::string_view word) {
         }
         return static_cast<char>(std::tolower(c));
     });
-    co_yield std::move(result);
+    return {std::move(result)};
 }
 
-std::generator<std::string> RuleSet::apply_all(std::string_view word) {
-    co_yield std::ranges::elements_of(capitalize_first(word));
-    co_yield std::ranges::elements_of(uppercase_all(word));
-    co_yield std::ranges::elements_of(leet_speak(word));
-    co_yield std::ranges::elements_of(append_digits(word));
-    co_yield std::ranges::elements_of(prepend_digits(word));
-    co_yield std::ranges::elements_of(reverse(word));
-    co_yield std::ranges::elements_of(toggle_case(word));
+std::vector<std::string> RuleSet::apply_all(std::string_view word) {
+    std::vector<std::string> results;
+    results.reserve(config::MAX_APPEND_DIGIT + config::MAX_PREPEND_DIGIT + 7);
+    for (auto rule : {capitalize_first, uppercase_all, leet_speak, append_digits,
+                      prepend_digits, reverse, toggle_case}) {
+        auto candidates = rule(word);
+        for (auto &candidate : candidates) {
+            results.push_back(std::move(candidate));
+        }
+    }
+    return results;
 }
