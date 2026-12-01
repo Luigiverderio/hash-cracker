@@ -41,11 +41,15 @@ Connects to:
 #include "src/hash/SHA256Hasher.hpp"
 #include "src/hash/SHA512Hasher.hpp"
 #include "src/hash/SHA3Hasher.hpp"
+#include "src/io/HashFileLoader.hpp"
 #include <boost/program_options.hpp>
+#include <cstdio>
 #include <expected>
 #include <iostream>
+#include <optional>
 #include <print>
 #include <string>
+#include <string_view>
 
 namespace po = boost::program_options;
 
@@ -105,6 +109,59 @@ static auto dispatch_hasher(HashType type, const CrackConfig &cfg)
     return std::unexpected(CrackError::UnsupportedAlgorithm);
 }
 
+template <Hasher H>
+static auto dispatch_batch_attack(const CrackConfig &cfg)
+    -> std::expected<BatchCrackResult, CrackError> {
+    if (cfg.bruteforce) {
+        return Engine::crack_batch<H, BruteForceAttack>(cfg);
+    }
+    if (cfg.use_rules) {
+        return Engine::crack_batch<H, RuleAttack>(cfg);
+    }
+    return Engine::crack_batch<H, DictionaryAttack>(cfg);
+}
+
+static auto dispatch_batch_hasher(HashType type, const CrackConfig &cfg)
+    -> std::expected<BatchCrackResult, CrackError> {
+    switch (type) {
+        case HashType::MD5:
+            return dispatch_batch_attack<MD5Hasher>(cfg);
+        case HashType::SHA1:
+            return dispatch_batch_attack<SHA1Hasher>(cfg);
+        case HashType::SHA256:
+            return dispatch_batch_attack<SHA256Hasher>(cfg);
+        case HashType::SHA512:
+            return dispatch_batch_attack<SHA512Hasher>(cfg);
+        case HashType::SHA3_256:
+            return dispatch_batch_attack<SHA3_256Hasher>(cfg);
+        case HashType::SHA3_512:
+            return dispatch_batch_attack<SHA3_512Hasher>(cfg);
+    }
+    return std::unexpected(CrackError::UnsupportedAlgorithm);
+}
+
+static auto parse_hash_type(std::string_view name) -> std::expected<HashType, CrackError> {
+    if (name == "md5") {
+        return HashType::MD5;
+    }
+    if (name == "sha1") {
+        return HashType::SHA1;
+    }
+    if (name == "sha256") {
+        return HashType::SHA256;
+    }
+    if (name == "sha512") {
+        return HashType::SHA512;
+    }
+    if (name == "sha3-256") {
+        return HashType::SHA3_256;
+    }
+    if (name == "sha3-512") {
+        return HashType::SHA3_512;
+    }
+    return std::unexpected(CrackError::UnsupportedAlgorithm);
+}
+
 static std::string json_escape(std::string_view s) {
     std::string result;
     result.reserve(s.size());
@@ -126,17 +183,25 @@ static std::string json_escape(std::string_view s) {
                 result += "\\t";
                 break;
             default:
-                result += c;
+                if (static_cast<unsigned char>(c) < 0x20) {
+                    constexpr std::string_view hex = "0123456789abcdef";
+                    const auto byte = static_cast<unsigned char>(c);
+                    result += "\\u00";
+                    result += hex[byte >> 4];
+                    result += hex[byte & 0x0F];
+                } else {
+                    result += c;
+                }
                 break;
         }
     }
     return result;
 }
 
-static void write_json_result(const std::string &path, const CrackResult &result) {
+static bool write_json_result(const std::string &path, const CrackResult &result) {
     auto *f = std::fopen(path.c_str(), "w");
     if (!f) {
-        return;
+        return false;
     }
 
     std::fprintf(f,
@@ -152,13 +217,68 @@ static void write_json_result(const std::string &path, const CrackResult &result
                  json_escape(result.algorithm).c_str(), result.elapsed_seconds,
                  result.candidates_tested, result.hashes_per_second);
 
-    std::fclose(f);
+    const bool write_ok = std::ferror(f) == 0;
+    const bool close_ok = std::fclose(f) == 0;
+    return write_ok && close_ok;
+}
+
+static bool write_batch_json_result(const std::string &path, const BatchCrackResult &result) {
+    auto *f = std::fopen(path.c_str(), "w");
+    if (!f) {
+        return false;
+    }
+
+    std::fprintf(f,
+                 "{\n"
+                 "  \"algorithm\": \"%s\",\n"
+                 "  \"elapsed_seconds\": %.4f,\n"
+                 "  \"candidates_tested\": %zu,\n"
+                 "  \"hashes_per_second\": %.2f,\n"
+                 "  \"total_targets\": %zu,\n"
+                 "  \"duplicate_targets\": %zu,\n"
+                 "  \"cracked_count\": %zu,\n"
+                 "  \"uncracked_count\": %zu,\n"
+                 "  \"invalid_count\": %zu,\n"
+                 "  \"cracked\": [\n",
+                 json_escape(result.algorithm).c_str(), result.elapsed_seconds,
+                 result.candidates_tested, result.hashes_per_second, result.total_targets,
+                 result.duplicate_targets, result.cracked.size(), result.uncracked.size(),
+                 result.invalid_lines.size());
+
+    for (std::size_t i = 0; i < result.cracked.size(); ++i) {
+        const auto &entry = result.cracked[i];
+        const char *comma = (i + 1 < result.cracked.size()) ? "," : "";
+        std::fprintf(f, "    {\"hash\": \"%s\", \"plaintext\": \"%s\"}%s\n",
+                     json_escape(entry.hash).c_str(), json_escape(entry.plaintext).c_str(), comma);
+    }
+
+    std::fprintf(f, "  ],\n  \"uncracked\": [\n");
+    for (std::size_t i = 0; i < result.uncracked.size(); ++i) {
+        const char *comma = (i + 1 < result.uncracked.size()) ? "," : "";
+        std::fprintf(f, "    \"%s\"%s\n", json_escape(result.uncracked[i]).c_str(), comma);
+    }
+
+    std::fprintf(f, "  ],\n  \"invalid_lines\": [\n");
+    for (std::size_t i = 0; i < result.invalid_lines.size(); ++i) {
+        const auto &inv = result.invalid_lines[i];
+        const char *comma = (i + 1 < result.invalid_lines.size()) ? "," : "";
+        std::fprintf(f, "    {\"line\": %zu, \"content\": \"%s\", \"reason\": \"%s\"}%s\n",
+                     inv.line_number, json_escape(inv.content).c_str(),
+                     json_escape(inv.reason).c_str(), comma);
+    }
+
+    std::fprintf(f, "  ]\n}\n");
+    const bool write_ok = std::ferror(f) == 0;
+    const bool close_ok = std::fclose(f) == 0;
+    return write_ok && close_ok;
 }
 
 int main(int argc, char *argv[]) {
     po::options_description desc("hashcracker - Multi-threaded hash cracking tool");
     desc.add_options()("help,h", "Show help message")("hash", po::value<std::string>(),
                                                       "Target hash to crack")(
+        "hash-file,f", po::value<std::string>(),
+        "Path to file containing target hashes (one per line)")(
         "type", po::value<std::string>()->default_value("auto"),
         "Hash type: md5, sha1, sha256, sha512, sha3-256, sha3-512, auto")("wordlist,w", po::value<std::string>(),
                                                       "Path to wordlist file")(
@@ -185,13 +305,23 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    if (vm.count("help") || !vm.count("hash")) {
+    if (vm.count("help") || (!vm.count("hash") && !vm.count("hash-file"))) {
         std::cout << desc << std::endl;
         return vm.count("help") ? 0 : 1;
     }
 
+    if (vm.count("hash") && vm.count("hash-file")) {
+        std::println(stderr, "Error: --hash and --hash-file cannot be used together");
+        return 1;
+    }
+
     CrackConfig cfg;
-    cfg.target_hash = vm["hash"].as<std::string>();
+    if (vm.count("hash")) {
+        cfg.target_hash = vm["hash"].as<std::string>();
+    }
+    if (vm.count("hash-file")) {
+        cfg.hash_file_path = vm["hash-file"].as<std::string>();
+    }
     cfg.hash_type = vm["type"].as<std::string>();
     cfg.thread_count = vm["threads"].as<unsigned>();
     cfg.bruteforce = vm.count("bruteforce") > 0;
@@ -217,6 +347,60 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    if (!cfg.hash_file_path.empty()) {
+        std::optional<HashType> explicit_type;
+        if (cfg.hash_type != "auto") {
+            auto parsed = parse_hash_type(cfg.hash_type);
+            if (!parsed.has_value()) {
+                std::println(stderr, "Error: Unknown hash type '{}'", cfg.hash_type);
+                return 1;
+            }
+            explicit_type = *parsed;
+        }
+
+        auto loaded = HashFileLoader::load(cfg.hash_file_path, explicit_type);
+        if (!loaded.has_value()) {
+            std::println(stderr, "Error: {}", crack_error_message(loaded.error()));
+            return 1;
+        }
+
+        if (loaded->ordered_hashes.empty() || !loaded->detected_type.has_value()) {
+            for (const auto &inv : loaded->invalid_lines) {
+                std::println(stderr, "Warning: line {} skipped ({}): {}", inv.line_number,
+                             inv.reason, inv.content);
+            }
+            std::println(stderr, "Error: No valid target hashes found in '{}'",
+                         cfg.hash_file_path);
+            return 1;
+        }
+
+        if (cfg.hash_type == "auto" &&
+            (*loaded->detected_type == HashType::SHA256 ||
+             *loaded->detected_type == HashType::SHA512)) {
+            std::println(stderr,
+                         "Warning: digest length is ambiguous between SHA2 and SHA3; "
+                         "using {} by default. Select --type explicitly to choose the algorithm.",
+                         HashDetector::type_name(*loaded->detected_type));
+        }
+
+        cfg.target_hashes = std::move(loaded->ordered_hashes);
+        cfg.invalid_hash_lines = std::move(loaded->invalid_lines);
+        cfg.duplicate_hash_count = loaded->duplicate_count;
+
+        auto result = dispatch_batch_hasher(*loaded->detected_type, cfg);
+        if (!result.has_value()) {
+            std::println(stderr, "Error: {}", crack_error_message(result.error()));
+            return 1;
+        }
+
+        if (!cfg.output_path.empty() && !write_batch_json_result(cfg.output_path, *result)) {
+            std::println(stderr, "Error: Failed to write JSON report to '{}'", cfg.output_path);
+            return 1;
+        }
+
+        return result->cracked.empty() ? 1 : 0;
+    }
+
     HashType hash_type;
     if (cfg.hash_type == "auto") {
         auto detected = HashDetector::detect(cfg.target_hash);
@@ -231,27 +415,21 @@ int main(int argc, char *argv[]) {
                          "using {} by default. Select --type explicitly to choose the algorithm.",
                          hash_type == HashType::SHA256 ? "SHA256" : "SHA512");
         }
-    } else if (cfg.hash_type == "md5") {
-        hash_type = HashType::MD5;
-    } else if (cfg.hash_type == "sha1") {
-        hash_type = HashType::SHA1;
-    } else if (cfg.hash_type == "sha256") {
-        hash_type = HashType::SHA256;
-    } else if (cfg.hash_type == "sha512") {
-        hash_type = HashType::SHA512;
-    } else if (cfg.hash_type == "sha3-256") {
-        hash_type = HashType::SHA3_256;
-    } else if (cfg.hash_type == "sha3-512") {
-        hash_type = HashType::SHA3_512;
     } else {
-        std::println(stderr, "Error: Unknown hash type '{}'", cfg.hash_type);
-        return 1;
+        auto parsed = parse_hash_type(cfg.hash_type);
+        if (!parsed.has_value()) {
+            std::println(stderr, "Error: Unknown hash type '{}'", cfg.hash_type);
+            return 1;
+        }
+        hash_type = *parsed;
     }
 
     auto result = dispatch_hasher(hash_type, cfg);
 
-    if (result.has_value() && !cfg.output_path.empty()) {
-        write_json_result(cfg.output_path, *result);
+    if (result.has_value() && !cfg.output_path.empty() &&
+        !write_json_result(cfg.output_path, *result)) {
+        std::println(stderr, "Error: Failed to write JSON report to '{}'", cfg.output_path);
+        return 1;
     }
 
     return result.has_value() ? 0 : 1;

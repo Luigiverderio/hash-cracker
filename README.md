@@ -69,6 +69,35 @@ hashcracker --hash 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d154
 
 Teste com os [hashes de demonstração](#hashes-de-demonstração) abaixo.
 
+### Quebra em lote (`--hash-file`)
+
+No servidor `sec`, execute a partir da raiz do projeto após compilar. Crie um
+arquivo com um hash por linha e escolha um algoritmo para todo o lote:
+
+```bash
+cat > /tmp/hashcracker-alvos-demo.txt <<'EOF'
+5f4dcc3b5aa765d61d8327deb882cf99
+00000000000000000000000000000000
+linha-invalida
+EOF
+
+./build/release/hashcracker --hash-file /tmp/hashcracker-alvos-demo.txt \
+  --type md5 --wordlist tests/data/small_wordlist.txt --threads 2 \
+  --output /tmp/hashcracker-resultado-demo.json
+```
+
+O resultado deve mostrar `password` para o primeiro hash, o segundo como não
+encontrado e a linha 3 como inválida. O relatório JSON inclui `cracked`,
+`uncracked`, `invalid_lines` e estatísticas da execução. Linhas vazias são
+ignoradas, hashes são normalizados para minúsculas e duplicatas são contadas
+uma única vez como alvo.
+
+Use `--hash-file` ou `--hash`, nunca os dois juntos. O código de saída é `0`
+quando pelo menos um alvo é encontrado e `1` quando nenhum é encontrado ou
+ocorre um erro. Com `--output`, falhas ao abrir, escrever ou fechar o relatório
+são informadas em stderr e resultam em código `1`, mesmo que haja alvos
+encontrados. A pasta de destino precisa existir.
+
 ## 🎬 Demo
 
 Execute a ferramenta com os hashes de demonstração e explique:

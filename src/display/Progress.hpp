@@ -18,18 +18,22 @@ Connects to:
 #include <string>
 #include <string_view>
 
+struct BatchCrackResult;
 struct CrackResult;
 
 class Progress {
   public:
     Progress(std::string_view algorithm, std::string_view attack_mode, unsigned thread_count,
              std::size_t total_candidates, const std::atomic<bool> &found,
-             const std::atomic<std::size_t> &tested);
+             const std::atomic<std::size_t> &tested,
+             const std::atomic<std::size_t> *cracked_count = nullptr,
+             std::size_t total_targets = 0);
 
     void print_banner() const;
     void update();
     void print_cracked(const CrackResult &result) const;
     void print_exhausted(std::string_view hash, std::string_view algorithm) const;
+    void print_batch_summary(const BatchCrackResult &result) const;
     static bool is_tty();
 
   private:
@@ -39,6 +43,8 @@ class Progress {
     std::size_t total_;
     const std::atomic<bool> &found_;
     const std::atomic<std::size_t> &tested_;
+    const std::atomic<std::size_t> *cracked_count_;
+    std::size_t total_targets_;
 
     std::chrono::steady_clock::time_point start_time_;
 

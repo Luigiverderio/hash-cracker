@@ -37,10 +37,11 @@ Connects to:
 
 Progress::Progress(std::string_view algorithm, std::string_view attack_mode, unsigned thread_count,
                    std::size_t total_candidates, const std::atomic<bool> &found,
-                   const std::atomic<std::size_t> &tested)
+                   const std::atomic<std::size_t> &tested,
+                   const std::atomic<std::size_t> *cracked_count, std::size_t total_targets)
     : algorithm_(algorithm), attack_mode_(attack_mode), thread_count_(thread_count),
-      total_(total_candidates), found_(found), tested_(tested),
-      start_time_(std::chrono::steady_clock::now()) {}
+      total_(total_candidates), found_(found), tested_(tested), cracked_count_(cracked_count),
+      total_targets_(total_targets), start_time_(std::chrono::steady_clock::now()) {}
 
 bool Progress::is_tty() {
     return isatty(STDOUT_FILENO) != 0;
@@ -160,8 +161,17 @@ void Progress::update() {
     std::println("  {} {} {} {}  {} {} {} ~{}{}", config::symbol::DIAMOND, config::color::CYAN,
                  format_speed(speed), config::color::RESET, config::symbol::TIMER,
                  config::color::CYAN, format_time(elapsed), format_time(eta), config::color::RESET);
-    std::println("  {} {} {} / {} candidates{}", config::symbol::ARROW_RIGHT, config::color::CYAN,
-                 format_count(tested_val), format_count(total_), config::color::RESET);
+    if (total_targets_ > 0 && cracked_count_ != nullptr) {
+        auto cracked_val = cracked_count_->load(std::memory_order_relaxed);
+        std::println("  {} {} {} / {} candidates{}  {}  {}Found: {} / {}{}",
+                     config::symbol::ARROW_RIGHT, config::color::CYAN, format_count(tested_val),
+                     format_count(total_), config::color::RESET, config::box::VERTICAL,
+                     config::color::GREEN, cracked_val, total_targets_, config::color::RESET);
+    } else {
+        std::println("  {} {} {} / {} candidates{}", config::symbol::ARROW_RIGHT,
+                     config::color::CYAN, format_count(tested_val), format_count(total_),
+                     config::color::RESET);
+    }
 }
 
 void Progress::print_cracked(const CrackResult &result) const {
@@ -200,4 +210,78 @@ void Progress::print_exhausted(std::string_view hash, std::string_view algorithm
     std::println("  Algorithm: {}", algorithm);
     std::println("  Tested:    {} candidates in {}", format_count(tested_val),
                  format_time(elapsed));
+}
+
+void Progress::print_batch_summary(const BatchCrackResult &result) const {
+    if (!is_tty()) {
+        for (const auto &entry : result.cracked) {
+            std::println("CRACKED {}:{}", entry.hash, entry.plaintext);
+        }
+        for (const auto &h : result.uncracked) {
+            std::println("NOT_FOUND {}", h);
+        }
+        for (const auto &inv : result.invalid_lines) {
+            std::println("INVALID line={} reason={} content={}", inv.line_number, inv.reason,
+                         inv.content);
+        }
+        std::println("SUMMARY cracked={} not_found={} invalid={} total_targets={} algorithm={} "
+                     "candidates={}",
+                     result.cracked.size(), result.uncracked.size(), result.invalid_lines.size(),
+                     result.total_targets, result.algorithm, result.candidates_tested);
+        return;
+    }
+
+    std::print("\033[3A\033[J");
+
+    if (result.cracked.size() == result.total_targets && result.total_targets > 0) {
+        std::println("  {}{} BATCH COMPLETE ({}/{} cracked) {}{}", config::color::GREEN,
+                     config::symbol::CHECK, result.cracked.size(), result.total_targets,
+                     std::string(20, '-'), config::color::RESET);
+    } else if (!result.cracked.empty()) {
+        std::println("  {}{} BATCH COMPLETE ({}/{} cracked) {}{}", config::color::YELLOW,
+                     config::symbol::DIAMOND, result.cracked.size(), result.total_targets,
+                     std::string(20, '-'), config::color::RESET);
+    } else {
+        std::println("  {}{} BATCH EXHAUSTED (0/{} cracked) {}{}", config::color::RED,
+                     config::symbol::CROSS, result.total_targets, std::string(20, '-'),
+                     config::color::RESET);
+    }
+
+    std::println("  Algorithm: {}", result.algorithm);
+    std::println("  Time:      {} {} {}", format_time(result.elapsed_seconds),
+                 config::box::VERTICAL, format_speed(result.hashes_per_second));
+    std::println("  Tested:    {} candidates", format_count(result.candidates_tested));
+    if (result.duplicate_targets > 0) {
+        std::println("  Duplicates skipped: {}", result.duplicate_targets);
+    }
+
+    if (!result.cracked.empty()) {
+        std::println("");
+        std::println("  {}Cracked ({}):{}", config::color::BOLD, result.cracked.size(),
+                     config::color::RESET);
+        for (const auto &entry : result.cracked) {
+            std::println("  {}{} {} {} {}{}", config::color::GREEN, config::symbol::CHECK,
+                         entry.hash, config::symbol::ARROW, entry.plaintext, config::color::RESET);
+        }
+    }
+
+    if (!result.uncracked.empty()) {
+        std::println("");
+        std::println("  {}Not Found ({}):{}", config::color::BOLD, result.uncracked.size(),
+                     config::color::RESET);
+        for (const auto &h : result.uncracked) {
+            std::println("  {}{} {}{}", config::color::RED, config::symbol::CROSS, h,
+                         config::color::RESET);
+        }
+    }
+
+    if (!result.invalid_lines.empty()) {
+        std::println("");
+        std::println("  {}Invalid Lines Skipped ({}):{}", config::color::BOLD,
+                     result.invalid_lines.size(), config::color::RESET);
+        for (const auto &inv : result.invalid_lines) {
+            std::println("  {}! Line {}: \"{}\" ({}){}", config::color::YELLOW, inv.line_number,
+                         inv.content, inv.reason, config::color::RESET);
+        }
+    }
 }
