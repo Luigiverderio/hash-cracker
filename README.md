@@ -185,6 +185,91 @@ Execute a ferramenta com os hashes de demonstração e explique:
 | M4 — Concorrência    | Semana 4       | Multi-threading com particionamento de trabalho (ver `learn/03-IMPLEMENTATION.md`)                       |
 | M5 — Integração      | Semana 5       | Integração de todos os módulos, testes, demo (ver `learn/04-CHALLENGES.md`)                              |
 
+## Ataque de máscara (Desafio 6)
+
+`--mask` descreve um candidato de tamanho fixo por posição. Não exige wordlist.
+As posições variáveis são expandidas sob demanda, com particionamento entre
+threads, hashing, salt e progresso. Funciona para `--hash` e `--hash-file`.
+
+| Máscara | Conjunto |
+| --- | --- |
+| `?l` | Letras ASCII minúsculas (`a` a `z`) |
+| `?u` | Letras ASCII maiúsculas (`A` a `Z`) |
+| `?d` | Dígitos (`0` a `9`) |
+| `?s` | Especiais de `config::CHARSET_SPECIAL`, mostrados abaixo |
+| `?a` | União de `?l`, `?u`, `?d` e `?s` |
+| `??` | Um ponto de interrogação literal |
+| Outros caracteres | Literais preservados |
+
+O conjunto de especiais é exatamente:
+
+```text
+!@#$%^&*()-_=+[]{}|;:,.<>?/~`
+```
+
+`?a` usa esses conjuntos do projeto, não todos os caracteres imprimíveis;
+não inclui espaço, aspas ou barra invertida. Use aspas simples ao passar a
+máscara no shell para proteger `?`, `$`, `*` e outros caracteres especiais.
+
+O espaço de busca é o produto dos tamanhos dos conjuntos por posição.
+`Sec?d?d` contém **100 candidatos**, de `Sec00` a `Sec99`, e aparece como
+`Mask (100 candidates)` no banner. A posição mais à direita varia primeiro.
+Não são armazenados todos os candidatos em memória. Máscara vazia, `?`
+incompleto e códigos desconhecidos (como `?z`) são rejeitados; um espaço que
+não cabe em `std::size_t` produz erro de estouro antes da busca.
+
+`--mask` é um modo independente: não pode ser combinado com `--wordlist`,
+`--rules`, `--rules-file`, `--chain-rules`, `--bruteforce`, `--charset` ou
+`--max-length`. As opções `--type`, `--threads`, `--salt`, `--salt-position`
+e `--output` continuam disponíveis.
+
+### Demonstração: dicionário, regras e máscara
+
+Após compilar o release, rode na pasta do projeto com o comando instalado
+`hashcracker` (ou `./build/release/hashcracker`):
+
+```bash
+HASH=5bdf0151e4392fac8e250fb7a117680f0d9668a65c73ac78afe0db524df69736
+
+hashcracker --hash "$HASH" --type sha256 --threads 1 \
+  --wordlist tests/data/sec_wordlist.txt
+# Não encontra: a wordlist contém apenas sec.
+
+hashcracker --hash "$HASH" --type sha256 --threads 1 \
+  --wordlist tests/data/sec_wordlist.txt --rules-file tests/data/sec42.rules
+# Recupera Sec42 por c$4$2 (a outra regra é a identidade).
+
+hashcracker --hash "$HASH" --type sha256 --threads 1 --mask 'Sec?d?d'
+# Recupera Sec42, testando Sec00 até Sec42.
+
+hashcracker --hash "$HASH" --type sha256 --threads 2 --mask 'Sec?d?d'
+# Mesmo resultado usando duas threads.
+```
+
+| Estratégia | Informação usada | Candidatos possíveis | Testados (1 thread) | Resultado |
+| --- | --- | --- | --- | --- |
+| Dicionário puro | Palavra `sec` na wordlist | 1 | 1 | Não encontra `Sec42` |
+| Regras (desafio 4) | Wordlist e identidade/`c$4$2` | 2 | 2 | `Sec42` |
+| Máscara | Prefixo `Sec` e dois dígitos | 100 | 43 | `Sec42` |
+
+A contagem testada para antes do fim ao encontrar a senha. Com várias
+threads, ela pode variar conforme o escalonamento; o espaço da máscara
+permanece em 100. Para um `?` literal, use por exemplo `'Sec42??'`.
+
+Testes da máscara e da demonstração comparativa:
+
+```bash
+cmake --preset debug
+cmake --build --preset debug
+ctest --test-dir build/debug -R 'Mask|mask_cli' --output-on-failure
+```
+
+Os testes C++ verificam os conjuntos, bases mistas, estouro e cobertura sem
+omissões/repetições, inclusive com mais partições que candidatos. Os testes
+CLI cobrem erros, lote e a comparação acima. Com Python 3 disponível na
+configuração do CMake, o teste de pseudoterminal verifica o banner exato e
+os seis algoritmos de hash.
+
 ## 🚀 Getting Started
 
 O projeto compila e executa nativamente em **macOS e Linux**. Docker é opcional.

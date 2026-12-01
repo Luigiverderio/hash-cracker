@@ -139,6 +139,7 @@ struct CrackConfig {
     std::string hash_type = "auto";
     std::string wordlist_path;
     std::string charset;
+    std::string mask;
     std::string salt;
     std::string salt_position = "prepend";
     std::string output_path;

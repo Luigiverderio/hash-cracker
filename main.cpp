@@ -6,7 +6,7 @@ CLI entry point with hash type dispatch and attack mode selection
 
 Parses command-line arguments via boost::program_options for hash target,
 algorithm (md5/sha1/sha256/sha512/sha3-256/sha3-512/auto), attack mode (dictionary, brute-
-force, or rule-based), charset selection, salt, thread count, and JSON
+force, mask, or rule-based), charset selection, salt, thread count, and JSON
 output. build_charset assembles a character set from comma-separated
 tokens (lower, upper, digits, special). dispatch_hasher selects the
 concrete EVPHasher instantiation at runtime via a switch on HashType,
@@ -24,6 +24,7 @@ Connects to:
   core/Engine.hpp           - Engine::crack<H, A> template drives the crack session
   hash/HashDetector.hpp     - HashDetector::detect for auto-detection
   hash/MD5Hasher.hpp et al. - Concrete hasher types for dispatch
+  attack/MaskAttack.hpp       - MaskAttack for mixed-radix mask search
   attack/BruteForceAttack.hpp - BruteForceAttack for exhaustive mode
   attack/DictionaryAttack.hpp - DictionaryAttack for wordlist mode
   attack/RuleAttack.hpp       - RuleAttack for mutation mode
@@ -31,6 +32,7 @@ Connects to:
 
 #include "src/attack/BruteForceAttack.hpp"
 #include "src/attack/DictionaryAttack.hpp"
+#include "src/attack/MaskAttack.hpp"
 #include "src/attack/RuleAttack.hpp"
 #include "src/config/Config.hpp"
 #include "src/core/Concepts.hpp"
@@ -81,6 +83,9 @@ static std::string build_charset(const std::string &spec) {
 
 template <Hasher H>
 static auto dispatch_attack(const CrackConfig &cfg) -> std::expected<CrackResult, CrackError> {
+    if (!cfg.mask.empty()) {
+        return Engine::crack<H, MaskAttack>(cfg);
+    }
     if (cfg.bruteforce) {
         return Engine::crack<H, BruteForceAttack>(cfg);
     }
@@ -112,6 +117,9 @@ static auto dispatch_hasher(HashType type, const CrackConfig &cfg)
 template <Hasher H>
 static auto dispatch_batch_attack(const CrackConfig &cfg)
     -> std::expected<BatchCrackResult, CrackError> {
+    if (!cfg.mask.empty()) {
+        return Engine::crack_batch<H, MaskAttack>(cfg);
+    }
     if (cfg.bruteforce) {
         return Engine::crack_batch<H, BruteForceAttack>(cfg);
     }
@@ -283,6 +291,8 @@ int main(int argc, char *argv[]) {
         "Hash type: md5, sha1, sha256, sha512, sha3-256, sha3-512, auto")("wordlist,w", po::value<std::string>(),
                                                       "Path to wordlist file")(
         "bruteforce,b", "Use brute-force attack mode")(
+        "mask", po::value<std::string>(),
+        "Fixed-length mask: ?l ?u ?d ?s ?a; ?? is a literal question mark")(
         "charset", po::value<std::string>()->default_value("lower,digits"),
         "Character sets: lower,upper,digits,special")(
         "max-length", po::value<std::size_t>()->default_value(config::DEFAULT_MAX_BRUTE_LENGTH),
@@ -341,6 +351,23 @@ int main(int argc, char *argv[]) {
         cfg.output_path = vm["output"].as<std::string>();
     }
 
+    if (vm.count("mask")) {
+        if (cfg.bruteforce || cfg.use_rules || cfg.chain_rules || vm.count("wordlist") ||
+            !vm["charset"].defaulted() || !vm["max-length"].defaulted()) {
+            std::println(stderr, "Error: --mask cannot be combined with dictionary/rule "
+                                 "or brute-force options");
+            return 1;
+        }
+        cfg.mask = vm["mask"].as<std::string>();
+        auto probe = MaskAttack::create(cfg.mask, 0, 1);
+        if (!probe) {
+            std::println(stderr, "Error: --mask: {}. Use ?l, ?u, ?d, ?s, ?a, "
+                                 "literals and ?? for a literal '?'; mask must not be empty.",
+                         crack_error_message(probe.error()));
+            return 1;
+        }
+    }
+
     if (vm.count("rules-file")) {
         if (cfg.bruteforce || cfg.chain_rules) {
             std::println(stderr, "Error: --rules-file cannot be combined with --bruteforce or --chain-rules");
@@ -359,7 +386,7 @@ int main(int argc, char *argv[]) {
 
     if (cfg.bruteforce) {
         cfg.charset = build_charset(vm["charset"].as<std::string>());
-    } else if (cfg.wordlist_path.empty()) {
+    } else if (cfg.mask.empty() && cfg.wordlist_path.empty()) {
         std::println(stderr, "Error: --wordlist required for dictionary/rule attacks");
         return 1;
     }

@@ -44,6 +44,7 @@ set(HASHCRACKER_SOURCES
     src/io/HashFileLoader.cpp
     src/attack/DictionaryAttack.cpp
     src/attack/BruteForceAttack.cpp
+    src/attack/MaskAttack.cpp
     src/attack/RuleAttack.cpp
     src/rules/RuleSet.cpp
     src/rules/RuleFile.cpp
@@ -82,6 +83,7 @@ set(HASHCRACKER_TESTS
     tests/test_hash_detector.cpp
     tests/test_dictionary_attack.cpp
     tests/test_bruteforce_attack.cpp
+    tests/test_mask_attack.cpp
     tests/test_rules.cpp
     tests/test_rule_file.cpp
     tests/test_engine.cpp
@@ -149,5 +151,23 @@ foreach(case IN ITEMS success invalid empty missing directory chain brute)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rule_file_cli.cmake
     )
 endforeach()
+
+foreach(case IN ITEMS success literal batch exhausted invalid empty incomplete overflow
+                      brute rules rules_file chain wordlist charset length comparison)
+    add_test(NAME mask_cli_${case}
+        COMMAND ${CMAKE_COMMAND}
+            -DHASHCRACKER=$<TARGET_FILE:hashcracker>
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/mask_cli_${case}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DCASE=${case}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mask_cli.cmake)
+endforeach()
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND AND UNIX)
+    add_test(NAME mask_cli_terminal
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mask_terminal.py
+            --binary $<TARGET_FILE:hashcracker>)
+    set_tests_properties(mask_cli_terminal PROPERTIES TIMEOUT 40)
+endif()
 
 endif() # BUILD_TESTING

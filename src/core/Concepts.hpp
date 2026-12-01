@@ -45,7 +45,8 @@ enum class CrackError {
     UnsupportedAlgorithm,
     OpenSSLError,
     InvalidConfig,
-    Exhausted
+    Exhausted,
+    KeyspaceOverflow
 };
 
 constexpr std::string_view crack_error_message(CrackError e) {
@@ -62,6 +63,8 @@ constexpr std::string_view crack_error_message(CrackError e) {
             return "Invalid configuration";
         case CrackError::Exhausted:
             return "All candidates exhausted";
+        case CrackError::KeyspaceOverflow:
+            return "Candidate space exceeds size_t capacity";
     }
     return "Unknown error";
 }
