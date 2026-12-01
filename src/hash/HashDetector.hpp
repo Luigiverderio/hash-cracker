@@ -2,7 +2,7 @@
 ©AngelaMos | 2026
 HashDetector.hpp
 
-Hash algorithm auto-detection by hex digest length
+Hash algorithm hypothesis by hex digest length (SHA2/SHA3 may overlap)
 
 Connects to:
   hash/HashDetector.cpp - implementation of detect()
@@ -16,7 +16,7 @@ Connects to:
 #include <expected>
 #include <string_view>
 
-enum class HashType { MD5, SHA1, SHA256, SHA512 };
+enum class HashType { MD5, SHA1, SHA256, SHA512, SHA3_256, SHA3_512 };
 
 class HashDetector {
   public:

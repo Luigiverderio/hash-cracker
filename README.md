@@ -116,6 +116,26 @@ hashcracker --hash 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d154
 >
 > Instalação: `curl -sSf https://just.systems/install.sh | bash -s -- --to ~/.local/bin`
 
+## SHA3 (Desafio 1)
+
+A CLI aceita `--type sha3-256` e `--type sha3-512` nos ataques de dicionário,
+força bruta e regras. Os algoritmos usam a implementação EVP do OpenSSL.
+
+```bash
+./build/release/hashcracker --hash c0067d4af4e87f00dbac63b6156828237059172d1bbeac67427345d6a9fda484 \
+  --type sha3-256 --wordlist wordlists/10k-most-common.txt --threads 2
+# CRACKED: password
+```
+
+O tamanho do digest não distingue SHA256 de SHA3-256 (64 caracteres hex),
+nem SHA512 de SHA3-512 (128). Por compatibilidade, `--type auto` continua
+usando SHA256/SHA512 nesses tamanhos e emite um aviso de ambiguidade.
+Para SHA3, escolha o algoritmo explicitamente. O destaque colorido e a
+lista de hipóteses no banner pertencem ao Desafio 3.
+
+Os testes cobrem os vetores SHA3 de entrada vazia e `abc`, além de `password`
+como regressão e de execuções da CLI nos três modos de ataque.
+
 ## Hashes de Demonstração
 
 | Hash                                                               | Tipo   | Texto simples |

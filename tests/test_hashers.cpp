@@ -2,7 +2,7 @@
 ©AngelaMos | 2026
 test_hashers.cpp
 
-Tests for all four hash algorithm implementations against known vectors
+Tests for all six hash algorithm implementations against known vectors
 
 Verifies MD5, SHA-1, SHA-256, and SHA-512 against NIST/RFC test vectors
 for empty string and "password". Checks static name() and digest_length()
@@ -20,6 +20,8 @@ Connects to:
 #include "src/hash/SHA1Hasher.hpp"
 #include "src/hash/SHA256Hasher.hpp"
 #include "src/hash/SHA512Hasher.hpp"
+#include "src/hash/SHA3Hasher.hpp"
+#include "src/core/Concepts.hpp"
 #include <gtest/gtest.h>
 
 TEST(SHA256HasherTest, KnownVectors) {
@@ -84,4 +86,38 @@ TEST(HasherTest, NeverReturnsEmpty) {
     EXPECT_FALSE(SHA1Hasher{}.hash("test").empty());
     EXPECT_FALSE(SHA256Hasher{}.hash("test").empty());
     EXPECT_FALSE(SHA512Hasher{}.hash("test").empty());
+}
+
+static_assert(Hasher<SHA3_256Hasher>);
+
+TEST(SHA3_256HasherTest, KnownVectors) {
+    SHA3_256Hasher hasher;
+    EXPECT_EQ(hasher.hash(""),
+              "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a");
+    EXPECT_EQ(hasher.hash("abc"),
+              "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532");
+    EXPECT_EQ(hasher.hash("password"),
+              "c0067d4af4e87f00dbac63b6156828237059172d1bbeac67427345d6a9fda484");
+}
+
+TEST(SHA3_256HasherTest, StaticProperties) {
+    EXPECT_EQ(SHA3_256Hasher::name(), "SHA3-256");
+    EXPECT_EQ(SHA3_256Hasher::digest_length(), 64);
+}
+
+static_assert(Hasher<SHA3_512Hasher>);
+
+TEST(SHA3_512HasherTest, KnownVectors) {
+    SHA3_512Hasher hasher;
+    EXPECT_EQ(hasher.hash(""),
+              "a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26");
+    EXPECT_EQ(hasher.hash("abc"),
+              "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0");
+    EXPECT_EQ(hasher.hash("password"),
+              "e9a75486736a550af4fea861e2378305c4a555a05094dee1dca2f68afea49cc3a50e8de6ea131ea521311f4d6fb054a146e8282f8e35ff2e6368c1a62e909716");
+}
+
+TEST(SHA3_512HasherTest, StaticProperties) {
+    EXPECT_EQ(SHA3_512Hasher::name(), "SHA3-512");
+    EXPECT_EQ(SHA3_512Hasher::digest_length(), 128);
 }
