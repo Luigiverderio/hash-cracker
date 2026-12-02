@@ -212,7 +212,8 @@ void Progress::print_cracked(const CrackResult &result) const {
     std::println("  {}Password:  {}{}{}", config::color::BOLD, config::color::GREEN,
                  result.plaintext, config::color::RESET);
     std::println("  Hash:      {}", result.hash);
-    std::println("  Algorithm: {}", result.algorithm);
+    std::println("  Algorithm: {} ({})", result.algorithm,
+                 detection_ ? "auto-detectado; hipotese por tamanho" : "especificado pelo usuario");
     std::println("  Time:      {} {} {}", format_time(result.elapsed_seconds),
                  config::box::VERTICAL, format_speed(result.hashes_per_second));
 }
@@ -232,7 +233,8 @@ void Progress::print_exhausted(std::string_view hash, std::string_view algorithm
     std::println("  {}{} EXHAUSTED {}{}{}", config::color::RED, config::symbol::CROSS,
                  std::string(30, '-'), config::color::RESET, "");
     std::println("  Hash:      {}", hash);
-    std::println("  Algorithm: {}", algorithm);
+    std::println("  Algorithm: {} ({})", algorithm,
+                 detection_ ? "auto-detectado; hipotese por tamanho" : "especificado pelo usuario");
     std::println("  Tested:    {} candidates in {}", format_count(tested_val),
                  format_time(elapsed));
 }
@@ -272,7 +274,8 @@ void Progress::print_batch_summary(const BatchCrackResult &result) const {
                      config::color::RESET);
     }
 
-    std::println("  Algorithm: {}", result.algorithm);
+    std::println("  Algorithm: {} ({})", result.algorithm,
+                 detection_ ? "auto-detectado; hipotese por tamanho" : "especificado pelo usuario");
     std::println("  Time:      {} {} {}", format_time(result.elapsed_seconds),
                  config::box::VERTICAL, format_speed(result.hashes_per_second));
     std::println("  Tested:    {} candidates", format_count(result.candidates_tested));

@@ -96,6 +96,8 @@ class DetectionCLI(unittest.TestCase):
                                   ALGORITHMS[algorithm][0] + ', ' + alternative, output)
                     self.assertIn('\x1b[33m│   Algoritmo: ' + ALGORITHMS[algorithm][0], output)
                     self.assertIn('password', output)
+                    self.assertIn('Algorithm: ' + ALGORITHMS[algorithm][0] +
+                                  ' (auto-detectado; hipotese por tamanho)', output)
                     self.assertNotIn('Warning:', output)
 
     def test_explicit_choice_in_terminal(self):
@@ -105,9 +107,20 @@ class DetectionCLI(unittest.TestCase):
                     status, output, _ = self.run_cli(algorithm, terminal=True, batch=batch)
                     self.assertEqual(status, 0)
                     self.assertIn(name + ' (especificado)', output)
+                    self.assertIn('Algorithm: ' + name + ' (especificado pelo usuario)', output)
                     self.assertNotIn('auto-detectado', output)
                     self.assertNotIn('hipoteses:', output)
                     self.assertIn('\x1b[32m│   Algoritmo: ' + ALGORITHMS[algorithm][0], output)
+
+    def test_exhausted_result_shows_selection_origin(self):
+        for automatic in (False, True):
+            with self.subTest(automatic=automatic):
+                status, output, _ = self.run_cli('sha256', automatic=automatic, terminal=True,
+                                                 plaintext=b'not-in-the-fixture')
+                self.assertEqual(status, 1)
+                origin = ('auto-detectado; hipotese por tamanho' if automatic
+                          else 'especificado pelo usuario')
+                self.assertIn('Algorithm: SHA256 (' + origin + ')', output)
 
     def test_redirected_results_remain_plain(self):
         for algorithm in ALGORITHMS:
